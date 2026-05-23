@@ -1,0 +1,313 @@
+import 'package:flutter/material.dart';
+import '../../core/widgets/glass_container.dart';
+import '../../core/theme/app_theme.dart';
+
+class SettingsTab extends StatefulWidget {
+  const SettingsTab({super.key});
+
+  @override
+  State<SettingsTab> createState() => _SettingsTabState();
+}
+
+class _SettingsTabState extends State<SettingsTab> {
+  bool _eqEnabled = false;
+  bool _highRes = true;
+  double _gradSpeed = 1.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final textColor = Theme.of(context).colorScheme.onSurface;
+    final subTextColor = textColor.withValues(alpha: 0.6);
+    final mutedTextColor = textColor.withValues(alpha: 0.38);
+    final iconColor = textColor.withValues(alpha: 0.85);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Settings',
+            style: TextStyle(
+              color: textColor,
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 24),
+          Expanded(
+            child: ListView(
+              physics: const BouncingScrollPhysics(),
+              children: [
+                _buildHeader('Appearance & Theme', subTextColor),
+                const SizedBox(height: 12),
+                _buildSwitchSetting(
+                  title: 'Dark Theme Mode',
+                  subtitle: 'Switch between light and dark themes',
+                  value: isDark,
+                  onChanged: (val) {
+                    VinandiTheme.toggleTheme();
+                  },
+                  icon: Icons.dark_mode_rounded,
+                  textColor: textColor,
+                  subTextColor: mutedTextColor,
+                  iconColor: iconColor,
+                  isDark: isDark,
+                ),
+                const SizedBox(height: 12),
+                _buildSliderSetting(
+                  title: 'Mesh Gradient Speed',
+                  subtitle: 'Speed factor of floating mesh colors',
+                  value: _gradSpeed,
+                  min: 0.1,
+                  max: 3.0,
+                  onChanged: (val) => setState(() => _gradSpeed = val),
+                  icon: Icons.speed_rounded,
+                  textColor: textColor,
+                  subTextColor: mutedTextColor,
+                  iconColor: iconColor,
+                ),
+                const SizedBox(height: 24),
+                _buildHeader('Audio Settings', subTextColor),
+                const SizedBox(height: 12),
+                _buildSwitchSetting(
+                  title: 'Equalizer Support',
+                  subtitle: 'Enable custom frequencies and gains',
+                  value: _eqEnabled,
+                  onChanged: (val) => setState(() => _eqEnabled = val),
+                  icon: Icons.equalizer_rounded,
+                  textColor: textColor,
+                  subTextColor: mutedTextColor,
+                  iconColor: iconColor,
+                  isDark: isDark,
+                ),
+                const SizedBox(height: 12),
+                _buildSwitchSetting(
+                  title: 'High Resolution Audio',
+                  subtitle: 'Stream/play songs in FLAC format if available',
+                  value: _highRes,
+                  onChanged: (val) => setState(() => _highRes = val),
+                  icon: Icons.high_quality_rounded,
+                  textColor: textColor,
+                  subTextColor: mutedTextColor,
+                  iconColor: iconColor,
+                  isDark: isDark,
+                ),
+                const SizedBox(height: 24),
+                _buildHeader('General Info', subTextColor),
+                const SizedBox(height: 12),
+                _buildInfoCard(
+                  title: 'Vinandi Player',
+                  version: 'v1.0.0 (Premium Build)',
+                  description: 'A hardware-accelerated, glassmorphic music player built with Flutter.',
+                  icon: Icons.info_outline_rounded,
+                  textColor: textColor,
+                  subTextColor: mutedTextColor,
+                  descriptionColor: subTextColor,
+                  iconColor: iconColor,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeader(String title, Color color) {
+    return Text(
+      title,
+      style: TextStyle(
+        color: color,
+        fontSize: 14,
+        fontWeight: FontWeight.bold,
+        letterSpacing: 0.8,
+      ),
+    );
+  }
+
+  Widget _buildSwitchSetting({
+    required String title,
+    required String subtitle,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+    required IconData icon,
+    required Color textColor,
+    required Color subTextColor,
+    required Color iconColor,
+    required bool isDark,
+  }) {
+    return GlassContainer(
+      blur: 15,
+      opacity: isDark ? 0.08 : 0.05,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      borderRadius: BorderRadius.circular(20),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: textColor.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: iconColor, size: 22),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(color: textColor, fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  style: TextStyle(color: subTextColor, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          Switch.adaptive(
+            value: value,
+            activeThumbColor: VinandiTheme.gold,
+            activeTrackColor: VinandiTheme.gold.withValues(alpha: 0.3),
+            inactiveThumbColor: isDark ? Colors.white30 : Colors.black38,
+            inactiveTrackColor: isDark ? Colors.white12 : Colors.black12,
+            onChanged: onChanged,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSliderSetting({
+    required String title,
+    required String subtitle,
+    required double value,
+    required double min,
+    required double max,
+    required ValueChanged<double> onChanged,
+    required IconData icon,
+    required Color textColor,
+    required Color subTextColor,
+    required Color iconColor,
+  }) {
+    return GlassContainer(
+      blur: 15,
+      opacity: Theme.of(context).brightness == Brightness.dark ? 0.08 : 0.05,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      borderRadius: BorderRadius.circular(20),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: textColor.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: iconColor, size: 22),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(color: textColor, fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      style: TextStyle(color: subTextColor, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 3.0,
+              activeTrackColor: VinandiTheme.gold,
+              inactiveTrackColor: VinandiTheme.gold.withValues(alpha: 0.15),
+              thumbColor: VinandiTheme.gold,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6.0),
+              overlayColor: VinandiTheme.gold.withValues(alpha: 0.1),
+            ),
+            child: Slider(
+              min: min,
+              max: max,
+              value: value,
+              onChanged: onChanged,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInfoCard({
+    required String title,
+    required String version,
+    required String description,
+    required IconData icon,
+    required Color textColor,
+    required Color subTextColor,
+    required Color descriptionColor,
+    required Color iconColor,
+  }) {
+    return GlassContainer(
+      blur: 15,
+      opacity: Theme.of(context).brightness == Brightness.dark ? 0.08 : 0.05,
+      padding: const EdgeInsets.all(16),
+      borderRadius: BorderRadius.circular(24),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: textColor.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, color: iconColor, size: 24),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(color: textColor, fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                    Text(
+                      version,
+                      style: TextStyle(color: subTextColor, fontSize: 12),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  description,
+                  style: TextStyle(color: descriptionColor, fontSize: 13, height: 1.4),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
