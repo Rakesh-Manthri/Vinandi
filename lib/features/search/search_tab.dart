@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../core/widgets/glass_container.dart';
 import '../../core/models/track.dart';
-import '../../core/constants/sample_tracks.dart';
-import '../../core/theme/app_theme.dart';
+import '../../core/di/service_locator.dart';
+import '../../core/services/youtube_service.dart';
 
 class SearchTab extends StatefulWidget {
   final Function(MusicTrack track) onPlayTrack;
@@ -20,38 +20,40 @@ class SearchTab extends StatefulWidget {
 
 class _SearchTabState extends State<SearchTab> {
   final TextEditingController _searchController = TextEditingController();
-  List<MusicTrack> _filteredTracks = sampleTracks;
-  String _sortBy = 'title'; // 'title', 'artist'
 
-  @override
-  void initState() {
-    super.initState();
-    _searchController.addListener(_onSearchChanged);
-  }
+  // YouTube search state
+  bool _isLoading = false;
+  List<MusicTrack> _youtubeTracks = [];
+  String _errorMessage = '';
 
   @override
   void dispose() {
-    _searchController.removeListener(_onSearchChanged);
     _searchController.dispose();
     super.dispose();
   }
 
-  void _onSearchChanged() {
-    final query = _searchController.text.toLowerCase();
-    setState(() {
-      _filteredTracks = sampleTracks.where((track) {
-        return track.title.toLowerCase().contains(query) ||
-            track.artist.toLowerCase().contains(query);
-      }).toList();
-      _sortTracks();
-    });
-  }
+  Future<void> _performSearch() async {
+    final query = _searchController.text.trim();
+    if (query.isEmpty) return;
 
-  void _sortTracks() {
-    if (_sortBy == 'title') {
-      _filteredTracks.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-    } else if (_sortBy == 'artist') {
-      _filteredTracks.sort((a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()));
+    setState(() {
+      _isLoading = true;
+      _errorMessage = '';
+    });
+
+    try {
+      final ytService = getIt<YouTubeService>();
+      final results = await ytService.searchSongs(query);
+      setState(() {
+        _youtubeTracks = results;
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'Failed to search YouTube. Check connection or API key.';
+      });
+      debugPrint("YouTube search error: $e");
     }
   }
 
@@ -71,7 +73,7 @@ class _SearchTabState extends State<SearchTab> {
               letterSpacing: 0.5,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 24),
 
           // Search Field in Glass Box
           GlassContainer(
@@ -82,14 +84,27 @@ class _SearchTabState extends State<SearchTab> {
             child: TextField(
               controller: _searchController,
               style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 16),
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _performSearch(),
               decoration: InputDecoration(
-                icon: Icon(Icons.search, color: Theme.of(context).iconTheme.color),
-                hintText: 'Search songs, artists, local files...',
+                icon: GestureDetector(
+                  onTap: _performSearch,
+                  child: Icon(
+                    Icons.search,
+                    color: Theme.of(context).colorScheme.secondary,
+                  ),
+                ),
+                hintText: 'Search YouTube Music...',
                 hintStyle: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4)),
                 border: InputBorder.none,
                 suffixIcon: _searchController.text.isNotEmpty
                     ? GestureDetector(
-                        onTap: () => _searchController.clear(),
+                        onTap: () {
+                          _searchController.clear();
+                          setState(() {
+                            _youtubeTracks = [];
+                          });
+                        },
                         child: Icon(Icons.clear, color: Theme.of(context).iconTheme.color),
                       )
                     : null,
@@ -99,152 +114,218 @@ class _SearchTabState extends State<SearchTab> {
 
           const SizedBox(height: 24),
 
-          // Sort Filters Row
-          Row(
-            children: [
-              Text(
-                'Sort by:',
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6), fontSize: 14),
-              ),
-              const SizedBox(width: 12),
-              _buildSortButton('Title', 'title'),
-              const SizedBox(width: 8),
-              _buildSortButton('Artist', 'artist'),
-            ],
-          ),
-
-          const SizedBox(height: 20),
-
-          // Search Results / All Songs
+          // Search Results
           Expanded(
-            child: _filteredTracks.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.search_off_rounded, size: 64, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24)),
-                        const SizedBox(height: 16),
-                        Text(
-                          'No songs found matching your search',
-                          style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6), fontSize: 16),
-                        ),
-                      ],
-                    ),
-                  )
-                : ListView.builder(
-                    physics: const BouncingScrollPhysics(),
-                    itemCount: _filteredTracks.length,
-                    itemBuilder: (context, index) {
-                      final track = _filteredTracks[index];
-                      final isCurrent = widget.currentTrack?.id == track.id;
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 12.0),
-                        child: GestureDetector(
-                          onTap: () => widget.onPlayTrack(track),
-                          child: GlassContainer(
-                            blur: 10,
-                            opacity: isCurrent ? 0.2 : 0.08,
-                            padding: const EdgeInsets.all(12),
-                            borderRadius: BorderRadius.circular(20),
-                            borderWidth: isCurrent ? 1.5 : 1.0,
-                            borderColor: isCurrent ? VinandiTheme.teal : Colors.white10,
-                            child: Row(
-                              children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: Image.network(
-                                    track.artUrl,
-                                    width: 48,
-                                    height: 48,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (context, error, stackTrace) =>
-                                        Container(
-                                      width: 48,
-                                      height: 48,
-                                      color: Colors.grey[900],
-                                      child: const Icon(Icons.music_note, color: Colors.white54),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        track.title,
-                                        style: TextStyle(
-                                          color: isCurrent ? VinandiTheme.teal : Theme.of(context).colorScheme.onSurface,
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        track.artist,
-                                        style: TextStyle(
-                                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-                                          fontSize: 12,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (isCurrent)
-                                  const Icon(
-                                    Icons.volume_up_rounded,
-                                    color: VinandiTheme.gold,
-                                    size: 18,
-                                  )
-                                else
-                                  Icon(
-                                    Icons.play_arrow_rounded,
-                                    color: Theme.of(context).iconTheme.color?.withValues(alpha: 0.6),
-                                    size: 18,
-                                  ),
-                                const SizedBox(width: 4),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+            child: _buildYouTubeResults(),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildSortButton(String label, String value) {
-    final isSelected = _sortBy == value;
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          _sortBy = value;
-          _sortTracks();
-        });
-      },
-      child: GlassContainer(
-        blur: 10,
-        opacity: isSelected ? 0.25 : (Theme.of(context).brightness == Brightness.dark ? 0.08 : 0.04),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        borderRadius: BorderRadius.circular(15),
-        borderWidth: isSelected ? 1.2 : 1.0,
-        borderColor: isSelected ? VinandiTheme.gold : Colors.white10,
-        child: Text(
-          label,
-          style: TextStyle(
-            color: isSelected ? VinandiTheme.gold : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-            fontSize: 13,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-          ),
+  Widget _buildYouTubeResults() {
+    if (_isLoading) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircularProgressIndicator(
+              valueColor: AlwaysStoppedAnimation<Color>(Theme.of(context).colorScheme.secondary),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Searching YouTube...',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                fontSize: 15,
+              ),
+            ),
+          ],
         ),
-      ),
+      );
+    }
+
+    if (_errorMessage.isNotEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.error_outline_rounded, size: 64, color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.6)),
+            const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32.0),
+              child: Text(
+                _errorMessage,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                  fontSize: 15,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: _performSearch,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.secondary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_searchController.text.trim().isEmpty && _youtubeTracks.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.youtube_searched_for_rounded,
+              size: 64,
+              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Type a song name and press Search',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                fontSize: 16,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_youtubeTracks.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.search_off_rounded, size: 64, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24)),
+            const SizedBox(height: 16),
+            Text(
+              'No YouTube videos found',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                fontSize: 16,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return ListView.builder(
+      physics: const BouncingScrollPhysics(),
+      itemCount: _youtubeTracks.length,
+      itemBuilder: (context, index) {
+        final track = _youtubeTracks[index];
+        final isCurrent = widget.currentTrack?.id == track.id;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12.0),
+          child: GestureDetector(
+            onTap: () => widget.onPlayTrack(track),
+            child: GlassContainer(
+              blur: 10,
+              opacity: isCurrent ? 0.2 : 0.08,
+              padding: const EdgeInsets.all(12),
+              borderRadius: BorderRadius.circular(20),
+              borderWidth: isCurrent ? 1.5 : 1.0,
+              borderColor: isCurrent ? Theme.of(context).colorScheme.secondary : Colors.white10,
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.network(
+                      track.artUrl,
+                      width: 48,
+                      height: 48,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) =>
+                          Container(
+                        width: 48,
+                        height: 48,
+                        color: Colors.grey[900],
+                        child: const Icon(Icons.music_note, color: Colors.white54),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          track.title,
+                          style: TextStyle(
+                            color: isCurrent ? Theme.of(context).colorScheme.secondary : Theme.of(context).colorScheme.onSurface,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                              margin: const EdgeInsets.only(right: 6),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                'YouTube',
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.secondary,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                track.artist,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                                  fontSize: 12,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (isCurrent)
+                    Icon(
+                      Icons.volume_up_rounded,
+                      color: Theme.of(context).colorScheme.secondary,
+                      size: 18,
+                    )
+                  else
+                    Icon(
+                      Icons.play_arrow_rounded,
+                      color: Theme.of(context).iconTheme.color?.withValues(alpha: 0.6),
+                      size: 18,
+                    ),
+                  const SizedBox(width: 4),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

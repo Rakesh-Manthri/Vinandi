@@ -40,6 +40,9 @@ dependencies:
   rxdart: ^0.27.7
   get_it: ^7.7.0
   audio_service: ^0.18.12
+  http: ^1.2.1
+  youtube_explode_dart: ^3.1.0
+  html: ^0.15.4
 
 dev_dependencies:
   flutter_test:

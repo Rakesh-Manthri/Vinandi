@@ -18,6 +18,7 @@ class VinandiTheme {
   static const Color teal = Color(0xFF0E8388);        // Right teal gradient of the soundwave
   static const Color deepTeal = Color(0xFF2E4F4F);    // Deep dark teal transition
   static const Color ivory = Color(0xFFF7F4EB);       // Warm ivory/cream accent
+  static const Color pink = Color(0xFFFF2E93);        // Vibrant premium pink
 
   // Additional brand cohesive colors
   static const Color darkCard = Color(0xFF13191E);    // Secondary dark container background
@@ -28,7 +29,7 @@ class VinandiTheme {
   // A brand cohesive accent gradient
   static const List<Color> brandGradient = [
     gold,
-    Color(0xFF869282), // Transition olive-grey
+    pink,
     teal,
   ];
 
@@ -39,7 +40,7 @@ class VinandiTheme {
       primaryColor: gold,
       colorScheme: const ColorScheme.dark(
         primary: gold,
-        secondary: teal,
+        secondary: pink,
         surface: darkBg,
         onPrimary: darkBg,
         onSecondary: Colors.white,
@@ -66,7 +67,7 @@ class VinandiTheme {
       primaryColor: gold,
       colorScheme: const ColorScheme.light(
         primary: gold,
-        secondary: teal,
+        secondary: pink,
         surface: lightBg,
         onPrimary: lightBg,
         onSecondary: darkBg,

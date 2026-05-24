@@ -17,21 +17,6 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
       'count': 12,
       'gradient': [VinandiTheme.gold, VinandiTheme.offWhite],
     },
-    {
-      'title': 'Recently Scanned',
-      'count': 4,
-      'gradient': [VinandiTheme.teal, VinandiTheme.gold],
-    },
-    {
-      'title': 'Study Beats',
-      'count': 8,
-      'gradient': [VinandiTheme.deepTeal, VinandiTheme.teal],
-    },
-    {
-      'title': 'Workout Gym',
-      'count': 15,
-      'gradient': [const Color(0xFF1B2329), VinandiTheme.teal],
-    },
   ];
 
   void _showCreatePlaylistDialog() {
@@ -44,32 +29,48 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
           contentPadding: EdgeInsets.zero,
           content: GlassContainer(
             blur: 20,
-            opacity: Theme.of(context).brightness == Brightness.dark ? 0.2 : 0.1,
+            opacity: Theme.of(context).brightness == Brightness.dark
+                ? 0.2
+                : 0.1,
             padding: const EdgeInsets.all(24),
             borderRadius: BorderRadius.circular(28),
             borderWidth: 1.0,
-            borderColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.15),
+            borderColor: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: 0.15),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Create Playlist',
-                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 20, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: TextField(
                     controller: controller,
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
                     decoration: InputDecoration(
                       hintText: 'Playlist Name',
-                      hintStyle: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4)),
+                      hintStyle: TextStyle(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.onSurface.withValues(alpha: 0.4),
+                      ),
                       border: InputBorder.none,
                     ),
                   ),
@@ -80,14 +81,27 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                   children: [
                     TextButton(
                       onPressed: () => Navigator.pop(context),
-                      child: Text('Cancel', style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7))),
+                      child: Text(
+                        'Cancel',
+                        style: TextStyle(
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onSurface.withValues(alpha: 0.7),
+                        ),
+                      ),
                     ),
                     const SizedBox(width: 8),
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.15),
-                        foregroundColor: Theme.of(context).colorScheme.onSurface,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        backgroundColor: Theme.of(
+                          context,
+                        ).colorScheme.onSurface.withValues(alpha: 0.15),
+                        foregroundColor: Theme.of(
+                          context,
+                        ).colorScheme.onSurface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                       onPressed: () {
                         if (controller.text.isNotEmpty) {
@@ -95,7 +109,10 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                             _playlists.add({
                               'title': controller.text,
                               'count': 0,
-                              'gradient': [VinandiTheme.gold, VinandiTheme.teal],
+                              'gradient': [
+                                VinandiTheme.gold,
+                                VinandiTheme.teal,
+                              ],
                             });
                           });
                           Navigator.pop(context);
@@ -136,7 +153,9 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                 onTap: _showCreatePlaylistDialog,
                 child: GlassContainer(
                   blur: 15,
-                  opacity: Theme.of(context).brightness == Brightness.dark ? 0.2 : 0.1,
+                  opacity: Theme.of(context).brightness == Brightness.dark
+                      ? 0.2
+                      : 0.1,
                   padding: const EdgeInsets.all(12),
                   borderRadius: BorderRadius.circular(20),
                   child: Icon(
@@ -166,7 +185,9 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                     onTap: _showCreatePlaylistDialog,
                     child: GlassContainer(
                       blur: 15,
-                      opacity: Theme.of(context).brightness == Brightness.dark ? 0.05 : 0.03,
+                      opacity: Theme.of(context).brightness == Brightness.dark
+                          ? 0.05
+                          : 0.03,
                       padding: const EdgeInsets.all(16),
                       borderRadius: BorderRadius.circular(28),
                       child: Column(
@@ -176,11 +197,15 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05),
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurface.withValues(alpha: 0.05),
                             ),
                             child: Icon(
                               Icons.add_rounded,
-                              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurface.withValues(alpha: 0.6),
                               size: 32,
                             ),
                           ),
@@ -188,7 +213,9 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                           Text(
                             'Add Playlist',
                             style: TextStyle(
-                              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurface.withValues(alpha: 0.6),
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
                             ),
@@ -203,7 +230,11 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                 return GestureDetector(
                   onTap: () {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Opening playlist "${playlist['title']}" (Demo)')),
+                      SnackBar(
+                        content: Text(
+                          'Opening playlist "${playlist['title']}" (Demo)',
+                        ),
+                      ),
                     );
                   },
                   child: GlassContainer(
@@ -249,7 +280,9 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                         Text(
                           '${playlist['count']} songs',
                           style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurface.withValues(alpha: 0.6),
                             fontSize: 12,
                           ),
                         ),

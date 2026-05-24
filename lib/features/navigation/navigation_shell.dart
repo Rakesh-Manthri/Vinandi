@@ -12,7 +12,7 @@ import '../../core/di/service_locator.dart';
 import '../../core/services/audio_handler.dart';
 import '../../core/models/track.dart';
 import '../../core/models/position_data.dart';
-import '../../core/constants/sample_tracks.dart';
+
 
 import '../home/home_tab.dart';
 import '../search/search_tab.dart';
@@ -51,10 +51,6 @@ class _NavigationShellState extends State<NavigationShell> {
     try {
       if (_audioHandler.mediaItem.value != null) {
         _currentTrack = _audioHandler.mediaItem.value!.toMusicTrack();
-      } else if (sampleTracks.isNotEmpty) {
-        _currentTrack = sampleTracks.first;
-        await _audioHandler.playTrack(_currentTrack!);
-        await _audioHandler.pause();
       }
     } catch (e) {
       debugPrint("Error initializing audio: $e");
@@ -231,7 +227,7 @@ class _NavigationShellState extends State<NavigationShell> {
         curve: Curves.easeInOut,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
-          color: isSelected ? VinandiTheme.gold.withOpacity(0.15) : Colors.transparent,
+          color: isSelected ? VinandiTheme.gold.withValues(alpha: 0.15) : Colors.transparent,
           borderRadius: BorderRadius.circular(18),
         ),
         child: Row(

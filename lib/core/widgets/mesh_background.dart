@@ -37,6 +37,7 @@ class _MeshBackgroundState extends State<MeshBackground> with SingleTickerProvid
     final tealOpacity = isDark ? 0.35 : 0.15;
     final goldOpacity = isDark ? 0.3 : 0.18;
     final ivoryOpacity = isDark ? 0.15 : 0.25;
+    final pinkOpacity = isDark ? 0.25 : 0.12;
 
     return AnimatedBuilder(
       animation: _controller,
@@ -59,6 +60,21 @@ class _MeshBackgroundState extends State<MeshBackground> with SingleTickerProvid
                       radius: 1.5,
                       colors: [
                         VinandiTheme.teal.withValues(alpha: tealOpacity),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              // Pink blob (Vibrant brand pink accent)
+              Positioned.fill(
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: Alignment(cos(t) * -0.7, sin(t + pi/4) * -0.6),
+                      radius: 1.3,
+                      colors: [
+                        VinandiTheme.pink.withValues(alpha: pinkOpacity),
                         Colors.transparent,
                       ],
                     ),

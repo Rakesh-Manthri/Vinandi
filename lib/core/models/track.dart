@@ -5,6 +5,7 @@ class MusicTrack {
   final String url;
   final String artUrl;
   final bool isAsset;
+  final bool isYouTube;
 
   const MusicTrack({
     required this.id,
@@ -13,5 +14,6 @@ class MusicTrack {
     required this.url,
     required this.artUrl,
     this.isAsset = false,
+    this.isYouTube = false,
   });
 }

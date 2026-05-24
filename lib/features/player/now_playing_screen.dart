@@ -44,7 +44,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black.withOpacity(0.4),
+      backgroundColor: Colors.black.withValues(alpha: 0.4),
       body: Stack(
         children: [
           // Blurred background image matching the album art
@@ -226,14 +226,14 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                             data: SliderTheme.of(context).copyWith(
                               trackHeight: 4.0,
                               activeTrackColor: VinandiTheme.gold,
-                              inactiveTrackColor: VinandiTheme.gold.withOpacity(
-                                0.2,
+                              inactiveTrackColor: VinandiTheme.gold.withValues(
+                                alpha: 0.2,
                               ),
                               thumbColor: VinandiTheme.gold,
                               thumbShape: const RoundSliderThumbShape(
                                 enabledThumbRadius: 6.0,
                               ),
-                              overlayColor: VinandiTheme.gold.withOpacity(0.15),
+                              overlayColor: VinandiTheme.gold.withValues(alpha: 0.15),
                               overlayShape: const RoundSliderOverlayShape(
                                 overlayRadius: 16.0,
                               ),

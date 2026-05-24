@@ -1,17 +1,31 @@
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import '../models/track.dart';
+import '../di/service_locator.dart';
+import 'youtube_service.dart';
 
 class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
-  final _player = AudioPlayer();
+  // FIXED: Configure just_audio's native underlying network engine globally
+  final _player = AudioPlayer(
+    userAgent:
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+  );
+
+  bool _isResolvingStream = false;
 
   AudioPlayer get player => _player;
 
   MyAudioHandler() {
-    // Pipe player state events directly into the audio service
-    _player.playbackEventStream.map(_transformEvent).pipe(playbackState);
+    _player.playbackEventStream
+        .map(_transformEvent)
+        .listen(
+          playbackState.add,
+          onError: (Object e, StackTrace st) {
+            debugPrint('Playback event stream error: $e');
+          },
+        );
 
-    // Watch for processing state changes to handle track completions
     _player.processingStateStream.listen((state) {
       if (state == ProcessingState.completed) {
         stop();
@@ -19,49 +33,76 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     });
   }
 
-  // Load and play a specific track
+  Uri? _safeParseUri(String raw) {
+    if (raw.isEmpty) return null;
+    try {
+      return Uri.parse(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> playTrack(MusicTrack track) async {
     try {
       final mediaItemValue = MediaItem(
         id: track.id,
-        album: 'Vinandi Playback',
+        album: 'Vinandi',
         title: track.title,
         artist: track.artist,
-        artUri: Uri.parse(track.artUrl),
+        artUri: _safeParseUri(track.artUrl),
         extras: {
           'url': track.url,
           'isAsset': track.isAsset,
+          'isYouTube': track.isYouTube,
         },
       );
 
       mediaItem.add(mediaItemValue);
 
       AudioSource source;
-      if (track.isAsset) {
-        source = AudioSource.uri(
-          Uri.parse(track.url),
-          tag: mediaItemValue,
+      if (track.isYouTube) {
+        _isResolvingStream = true;
+
+        playbackState.add(
+          playbackState.value.copyWith(
+            processingState: AudioProcessingState.loading,
+          ),
         );
+
+        final ytService = getIt<YouTubeService>();
+        debugPrint(
+          '🎵 Resolving YouTube stream for "${track.title}" (${track.url})',
+        );
+        final result = await ytService.getAudioStreamUrl(track.url);
+        debugPrint('🎵 Stream resolved, creating AudioSource…');
+
+        _isResolvingStream = false;
+
+        // FIXED: The global userAgent handles verification now.
+        // We pass the URL cleanly to prevent configuration overrides.
+        source = AudioSource.uri(Uri.parse(result.url), tag: mediaItemValue);
+      } else if (track.isAsset) {
+        source = AudioSource.asset(track.url, tag: mediaItemValue);
       } else if (track.url.startsWith('http')) {
-        source = AudioSource.uri(
-          Uri.parse(track.url),
-          tag: mediaItemValue,
-        );
+        source = AudioSource.uri(Uri.parse(track.url), tag: mediaItemValue);
       } else {
-        // Local File Path
-        source = AudioSource.uri(
-          Uri.file(track.url),
-          tag: mediaItemValue,
-        );
+        source = AudioSource.uri(Uri.file(track.url), tag: mediaItemValue);
       }
 
+      debugPrint('🎵 Setting audio source…');
       await _player.setAudioSource(source);
+      debugPrint('🎵 Starting playback…');
       await play();
-    } catch (e) {
-      // Log or handle setup errors
-      playbackState.add(playbackState.value.copyWith(
-        errorMessage: e.toString(),
-      ));
+      debugPrint('🎵 Playback started ✓');
+    } catch (e, stack) {
+      _isResolvingStream = false;
+      debugPrint('❌ MyAudioHandler.playTrack failed: $e');
+      playbackState.add(
+        playbackState.value.copyWith(
+          errorMessage: e.toString(),
+          processingState: AudioProcessingState.idle,
+        ),
+      );
     }
   }
 
@@ -76,12 +117,22 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   @override
   Future<void> stop() async {
+    _isResolvingStream = false;
     await _player.stop();
-    await playbackState.firstWhere((state) => state.processingState == AudioProcessingState.idle);
   }
 
-  /// Helper to convert just_audio playback event to audio_service's PlaybackState
   PlaybackState _transformEvent(PlaybackEvent event) {
+    final currentProcessingState = _isResolvingStream
+        ? AudioProcessingState.loading
+        : (const {
+                ProcessingState.idle: AudioProcessingState.idle,
+                ProcessingState.loading: AudioProcessingState.loading,
+                ProcessingState.buffering: AudioProcessingState.buffering,
+                ProcessingState.ready: AudioProcessingState.ready,
+                ProcessingState.completed: AudioProcessingState.completed,
+              }[_player.processingState] ??
+              AudioProcessingState.idle);
+
     return PlaybackState(
       controls: [
         MediaControl.skipToPrevious,
@@ -95,13 +146,7 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         MediaAction.seekBackward,
       },
       androidCompactActionIndices: const [0, 1, 3],
-      processingState: const {
-        ProcessingState.idle: AudioProcessingState.idle,
-        ProcessingState.loading: AudioProcessingState.loading,
-        ProcessingState.buffering: AudioProcessingState.buffering,
-        ProcessingState.ready: AudioProcessingState.ready,
-        ProcessingState.completed: AudioProcessingState.completed,
-      }[_player.processingState] ?? AudioProcessingState.idle,
+      processingState: currentProcessingState,
       playing: _player.playing,
       updatePosition: _player.position,
       bufferedPosition: _player.bufferedPosition,
@@ -119,8 +164,9 @@ extension MediaItemMapper on MediaItem {
       title: title,
       artist: artist ?? 'Unknown Artist',
       url: extras?['url'] as String? ?? '',
-      artUrl: artUri?.toString() ?? 'https://picsum.photos/300/300',
+      artUrl: artUri?.toString() ?? '',
       isAsset: extras?['isAsset'] as bool? ?? false,
+      isYouTube: extras?['isYouTube'] as bool? ?? false,
     );
   }
 }
