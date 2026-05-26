@@ -2,8 +2,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import '../models/track.dart';
-import '../di/service_locator.dart';
-import 'youtube_service.dart';
+import 'yt_audio_source.dart';
 
 class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   // FIXED: Configure just_audio's native underlying network engine globally
@@ -41,6 +40,22 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       return null;
     }
   }
+  
+  /// Extracts a YouTube video ID from a full URL (or returns the original string if parsing fails).
+  String _extractVideoId(String url) {
+    try {
+      final uri = Uri.parse(url);
+      // Short link like youtu.be/VIDEO_ID
+      if (uri.host.contains('youtu.be')) {
+        return uri.pathSegments.isNotEmpty ? uri.pathSegments.last : url;
+      }
+      // Standard link with ?v=VIDEO_ID
+      final v = uri.queryParameters['v'];
+      if (v != null && v.isNotEmpty) return v;
+    } catch (_) {}
+    // Fallback: return original string (service will handle it)
+    return url;
+  }
 
   Future<void> playTrack(MusicTrack track) async {
     try {
@@ -69,18 +84,17 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
           ),
         );
 
-        final ytService = getIt<YouTubeService>();
-        debugPrint(
-          '🎵 Resolving YouTube stream for "${track.title}" (${track.url})',
+        debugPrint('🎵 Building YouTubeAudioSource for "${track.title}"');
+
+        // Use YouTubeAudioSource — streams bytes directly through just_audio,
+        // bypassing ExoPlayer's HTTP client. This avoids YouTube 403 errors
+        // caused by ExoPlayer's non-browser User-Agent.
+        source = YouTubeAudioSource(
+          videoId: _extractVideoId(track.url),
+          quality: 'high',
+          tag: mediaItemValue,
         );
-        final result = await ytService.getAudioStreamUrl(track.url);
-        debugPrint('🎵 Stream resolved, creating AudioSource…');
-
         _isResolvingStream = false;
-
-        // FIXED: The global userAgent handles verification now.
-        // We pass the URL cleanly to prevent configuration overrides.
-        source = AudioSource.uri(Uri.parse(result.url), tag: mediaItemValue);
       } else if (track.isAsset) {
         source = AudioSource.asset(track.url, tag: mediaItemValue);
       } else if (track.url.startsWith('http')) {
@@ -94,7 +108,7 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       debugPrint('🎵 Starting playback…');
       await play();
       debugPrint('🎵 Playback started ✓');
-    } catch (e, stack) {
+    } catch (e) {
       _isResolvingStream = false;
       debugPrint('❌ MyAudioHandler.playTrack failed: $e');
       playbackState.add(

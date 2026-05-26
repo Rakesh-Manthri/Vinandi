@@ -40,7 +40,6 @@ class _SearchTabState extends State<SearchTab> {
       _isLoading = true;
       _errorMessage = '';
     });
-
     try {
       final ytService = getIt<YouTubeService>();
       final results = await ytService.searchSongs(query);
@@ -51,11 +50,12 @@ class _SearchTabState extends State<SearchTab> {
     } catch (e) {
       setState(() {
         _isLoading = false;
-        _errorMessage = 'Failed to search YouTube. Check connection or API key.';
+        _errorMessage = 'Search failed: $e';
       });
       debugPrint("YouTube search error: $e");
     }
   }
+
 
   @override
   Widget build(BuildContext context) {

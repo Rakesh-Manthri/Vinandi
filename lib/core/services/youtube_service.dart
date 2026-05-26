@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../models/track.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 class YouTubeStreamResult {
@@ -19,7 +20,7 @@ class YouTubeService {
       // that do not heavily enforce PO-Tokens (Proof of Origin) on streaming chunks.
       final manifest = await yt.videos.streams.getManifest(
         videoId,
-        ytClient: YoutubeApiClient.android, // Explicit client profile override
+        ytClients: [YoutubeApiClient.android], // Explicit client profile override
       );
 
       // Extract your WebM/Opus stream types
@@ -47,13 +48,13 @@ class YouTubeService {
 
       final url = chosen.url.toString();
       return YouTubeStreamResult(url: url);
-    } catch (e, stack) {
+    } catch (e) {
       debugPrint('❌ YouTube Engine lookup failed for $videoId: $e');
       // FALLBACK WORKAROUND: If Android client fails, clear cache and try TV client profile
       try {
         final fallbackManifest = await yt.videos.streams.getManifest(
           videoId,
-          ytClient: YoutubeApiClient.tv,
+          ytClients: [YoutubeApiClient.tv],
         );
         final chosenFallback = fallbackManifest.audioOnly.withHighestBitrate();
         return YouTubeStreamResult(url: chosenFallback.url.toString());
@@ -61,6 +62,30 @@ class YouTubeService {
         debugPrint('❌ Critical Fallback also failed: $fallbackError');
         rethrow;
       }
+    } finally {
+      yt.close();
+    }
+  }
+  /// Searches YouTube for tracks matching the query and returns a list of MusicTrack objects.
+  Future<List<MusicTrack>> searchSongs(String query) async {
+    final yt = YoutubeExplode();
+    try {
+      final searchResults = await yt.search.search(query);
+      final List<MusicTrack> tracks = [];
+      for (final video in searchResults) {
+        tracks.add(MusicTrack(
+          id: video.id.value,
+          title: video.title,
+          artist: video.author,
+          url: video.url,
+          artUrl: video.thumbnails.lowResUrl,
+          isYouTube: true,
+        ));
+      }
+      return tracks;
+    } catch (e) {
+      debugPrint('❌ YouTube search failed: $e');
+      rethrow;
     } finally {
       yt.close();
     }
