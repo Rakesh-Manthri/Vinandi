@@ -4,21 +4,14 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
-/// A [StreamAudioSource] that fetches and streams YouTube audio bytes directly
-/// through just_audio's internal pipeline — bypassing ExoPlayer's HTTP client
-/// entirely, so YouTube's 403/bot-detection is avoided.
-///
-/// Mirrors the approach used by gyawun_music's YouTubeAudioSource.
+/// Streams YouTube audio bytes through just_audio's internal pipeline.
 class YouTubeAudioSource extends StreamAudioSource {
   final String videoId;
 
-  /// 'high' → highest bitrate; 'low' → lowest bitrate
+  /// Supported values: high, medium, low.
   final String quality;
 
-  // Kept as a class field so the HTTP client stays alive while the stream
-  // is being consumed by just_audio. Closing it in a finally block would
-  // kill the stream before just_audio finishes reading it, causing:
-  // "HttpException: No content even though contentLength was specified"
+  // Keep the HTTP client alive while just_audio consumes the byte stream.
   final YoutubeExplode _yt;
 
   YouTubeAudioSource({
@@ -30,38 +23,49 @@ class YouTubeAudioSource extends StreamAudioSource {
   @override
   Future<StreamAudioResponse> request([int? start, int? end]) async {
     try {
-      debugPrint('🎵 [YTAudioSource] Fetching manifest for $videoId');
+      debugPrint('[YTAudioSource] Fetching manifest for $videoId');
       final manifest = await _yt.videos.streams.getManifest(
         videoId,
         requireWatchPage: true,
         ytClients: [YoutubeApiClient.androidVr],
       );
 
-      // Sort by bitrate — first = highest, last = lowest
-      final sorted = manifest.audioOnly.sortByBitrate();
-      final audioStream = quality == 'high'
-          ? sorted.firstOrNull
-          : sorted.lastOrNull;
+      // youtube_explode_dart sorts highest bitrate first.
+      final sorted = manifest.audioOnly.sortByBitrate().toList();
 
+      debugPrint('[YTAudioSource] Available streams (${sorted.length}):');
+      for (final streamInfo in sorted) {
+        debugPrint(
+          '   bitrate: ${streamInfo.bitrate.kiloBitsPerSecond}kbps, '
+          'codec: ${streamInfo.codec.mimeType}',
+        );
+      }
+
+      final audioStream = _selectStreamForQuality(sorted, quality);
       if (audioStream == null) {
         throw Exception('No audio stream available for video $videoId');
       }
 
+      debugPrint(
+        '[YTAudioSource] Quality "$quality" selected '
+        '${audioStream.bitrate.kiloBitsPerSecond}kbps',
+      );
+
       start ??= 0;
-      end ??= (audioStream.isThrottled
-          ? (end ?? (start + 10379935))
-          : audioStream.size.totalBytes);
+      end ??= audioStream.isThrottled
+          ? (start + 10379935)
+          : audioStream.size.totalBytes;
       if (end > audioStream.size.totalBytes) {
         end = audioStream.size.totalBytes;
       }
 
       debugPrint(
-        '🎵 [YTAudioSource] Streaming bytes $start–$end / ${audioStream.size.totalBytes} '
-        '(throttled: ${audioStream.isThrottled}, codec: ${audioStream.codec.mimeType})',
+        '[YTAudioSource] Streaming bytes $start-$end / '
+        '${audioStream.size.totalBytes} '
+        '(throttled: ${audioStream.isThrottled}, '
+        'codec: ${audioStream.codec.mimeType})',
       );
 
-      // get() streams the specific byte range requested by just_audio,
-      // which allows seeking and prevents fetching unnecessary bytes.
       final stream = _yt.videos.streams.get(audioStream, start, end);
 
       return StreamAudioResponse(
@@ -72,11 +76,25 @@ class YouTubeAudioSource extends StreamAudioSource {
         contentType: audioStream.codec.mimeType,
       );
     } catch (e) {
-      debugPrint('❌ [YTAudioSource] Failed: $e');
+      debugPrint('[YTAudioSource] Failed: $e');
       rethrow;
     }
-    // NOTE: _yt is intentionally NOT closed here — closing it would dispose
-    // the underlying HTTP client and kill the stream mid-read.
-    // It will be garbage collected when this object is disposed.
+  }
+
+  AudioOnlyStreamInfo? _selectStreamForQuality(
+    List<AudioOnlyStreamInfo> streams,
+    String rawQuality,
+  ) {
+    if (streams.isEmpty) return null;
+
+    switch (rawQuality.toLowerCase().trim()) {
+      case 'low':
+        return streams.last;
+      case 'medium':
+        return streams[(streams.length - 1) ~/ 2];
+      case 'high':
+      default:
+        return streams.first;
+    }
   }
 }

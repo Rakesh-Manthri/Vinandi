@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import '../../core/widgets/glass_container.dart';
 import '../../core/theme/neo_shadow.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/di/service_locator.dart';
+import '../../core/services/playlist_service.dart';
+import 'playlist_detail_screen.dart';
+import '../downloads/downloads_screen.dart';
 
 class PlaylistsTab extends StatefulWidget {
   const PlaylistsTab({super.key});
@@ -11,15 +15,10 @@ class PlaylistsTab extends StatefulWidget {
 }
 
 class _PlaylistsTabState extends State<PlaylistsTab> {
-  final List<Map<String, dynamic>> _playlists = [
-    {
-      'title': 'Favorites',
-      'count': 12,
-      'gradient': [VinandiTheme.gold, VinandiTheme.offWhite],
-    },
-  ];
+  final _playlistService = getIt<PlaylistService>();
 
   void _showCreatePlaylistDialog() {
+
     final controller = TextEditingController();
     showDialog(
       context: context,
@@ -103,19 +102,12 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                      onPressed: () {
+                      onPressed: () async {
                         if (controller.text.isNotEmpty) {
-                          setState(() {
-                            _playlists.add({
-                              'title': controller.text,
-                              'count': 0,
-                              'gradient': [
-                                VinandiTheme.gold,
-                                VinandiTheme.teal,
-                              ],
-                            });
-                          });
-                          Navigator.pop(context);
+                          await _playlistService.createPlaylist(controller.text);
+                          if (context.mounted) {
+                            Navigator.pop(context);
+                          }
                         }
                       },
                       child: const Text('Create'),
@@ -132,169 +124,231 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return AnimatedBuilder(
+      animation: Listenable.merge([
+        _playlistService.favoritesNotifier,
+        _playlistService.playlistsNotifier,
+      ]),
+      builder: (context, child) {
+        final favoritesCount = _playlistService.favoritesNotifier.value.length;
+        final playlists = _playlistService.playlistsNotifier.value;
+        final customPlaylistNames = playlists.keys.toList();
+        final totalCardsCount = customPlaylistNames.length + 2; // +1 for Favorites, +1 for Downloads
+
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Playlists',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 0.5,
-                ),
-              ),
-              GestureDetector(
-                onTap: _showCreatePlaylistDialog,
-                child: GlassContainer(
-                  blur: 15,
-                  opacity: Theme.of(context).brightness == Brightness.dark
-                      ? 0.2
-                      : 0.1,
-                  padding: const EdgeInsets.all(12),
-                  borderRadius: BorderRadius.circular(20),
-                  child: Icon(
-                    Icons.add,
-                    color: Theme.of(context).iconTheme.color,
-                    size: 24,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Library',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.5,
+                    ),
                   ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          Expanded(
-            child: GridView.builder(
-              physics: const BouncingScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 16,
-                childAspectRatio: 0.85,
-              ),
-              itemCount: _playlists.length + 1,
-              itemBuilder: (context, index) {
-                if (index == _playlists.length) {
-                  // Add Playlist Button Card
-                  return GestureDetector(
+                  GestureDetector(
                     onTap: _showCreatePlaylistDialog,
                     child: GlassContainer(
                       blur: 15,
                       opacity: Theme.of(context).brightness == Brightness.dark
-                          ? 0.05
-                          : 0.03,
-                      padding: const EdgeInsets.all(16),
-                      borderRadius: BorderRadius.circular(28),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurface.withValues(alpha: 0.05),
-                            ),
-                            child: Icon(
-                              Icons.add_rounded,
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurface.withValues(alpha: 0.6),
-                              size: 32,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'Add Playlist',
-                            style: TextStyle(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurface.withValues(alpha: 0.6),
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
+                          ? 0.2
+                          : 0.1,
+                      padding: const EdgeInsets.all(12),
+                      borderRadius: BorderRadius.circular(20),
+                      child: Icon(
+                        Icons.add,
+                        color: Theme.of(context).iconTheme.color,
+                        size: 24,
                       ),
                     ),
-                  );
-                }
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              Expanded(
+                child: GridView.builder(
+                  physics: const BouncingScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 16,
+                    mainAxisSpacing: 16,
+                    childAspectRatio: 0.85,
+                  ),
+                  itemCount: totalCardsCount + 1, // +1 for Add Playlist button
+                  itemBuilder: (context, index) {
+                    if (index == totalCardsCount) {
+                      // Add Playlist Button Card
+                      return GestureDetector(
+                        onTap: _showCreatePlaylistDialog,
+                        child: GlassContainer(
+                          blur: 15,
+                          opacity: Theme.of(context).brightness == Brightness.dark
+                              ? 0.05
+                              : 0.03,
+                          padding: const EdgeInsets.all(16),
+                          borderRadius: BorderRadius.circular(28),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurface.withValues(alpha: 0.05),
+                                ),
+                                child: Icon(
+                                  Icons.add_rounded,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurface.withValues(alpha: 0.6),
+                                  size: 32,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                'Add Playlist',
+                                style: TextStyle(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurface.withValues(alpha: 0.6),
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }
 
-                final playlist = _playlists[index];
-                return GestureDetector(
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Opening playlist "${playlist['title']}" (Demo)',
+                    final bool isFav = index == 0;
+                    final bool isDownloads = index == 1;
+                    final String title;
+                    final int? count; // null for downloads since we don't listen to download count directly here
+                    final List<Color> gradientColors;
+                    final IconData icon;
+
+                    if (isFav) {
+                      title = 'Favorites';
+                      count = favoritesCount;
+                      gradientColors = [VinandiTheme.gold, VinandiTheme.offWhite];
+                      icon = Icons.favorite_rounded;
+                    } else if (isDownloads) {
+                      title = 'Downloads';
+                      count = null;
+                      gradientColors = [VinandiTheme.teal, VinandiTheme.offWhite];
+                      icon = Icons.download_done_rounded;
+                    } else {
+                      final name = customPlaylistNames[index - 2];
+                      title = name;
+                      count = playlists[name]?.length ?? 0;
+                      // Alternate gradient colors based on index
+                      gradientColors = index % 2 == 0
+                          ? [VinandiTheme.teal, VinandiTheme.gold]
+                          : [VinandiTheme.deepTeal, VinandiTheme.teal];
+                      icon = Icons.queue_music_rounded;
+                    }
+
+                    return GestureDetector(
+                      onTap: () {
+                        if (isDownloads) {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const DownloadsScreen(),
+                            ),
+                          );
+                        } else {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => PlaylistDetailScreen(
+                                playlistName: title,
+                                isFavorites: isFav,
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                      child: GlassContainer(
+                        blur: 15,
+                        opacity: 0.1,
+                        padding: const EdgeInsets.all(16),
+                        borderRadius: BorderRadius.circular(28),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(18),
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: gradientColors,
+                                  ),
+                                  boxShadow: NeoShadow.softLift,
+                                ),
+                                child: Center(
+                                  child: Icon(
+                                    icon,
+                                    size: 36,
+                                    color: Colors.white70,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              title,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurface,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 4),
+                            if (count != null)
+                              Text(
+                                '$count songs',
+                                style: TextStyle(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurface.withValues(alpha: 0.6),
+                                  fontSize: 12,
+                                ),
+                              )
+                            else
+                              Text(
+                                'Offline tracks',
+                                style: TextStyle(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurface.withValues(alpha: 0.6),
+                                  fontSize: 12,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     );
                   },
-                  child: GlassContainer(
-                    blur: 15,
-                    opacity: 0.1,
-                    padding: const EdgeInsets.all(16),
-                    borderRadius: BorderRadius.circular(28),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Container(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(18),
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: playlist['gradient'] as List<Color>,
-                              ),
-                              boxShadow: NeoShadow.softLift,
-                            ),
-                            child: const Center(
-                              child: Icon(
-                                Icons.queue_music_rounded,
-                                size: 36,
-                                color: Colors.white60,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          playlist['title'] as String,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurface,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${playlist['count']} songs',
-                          style: TextStyle(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurface.withValues(alpha: 0.6),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

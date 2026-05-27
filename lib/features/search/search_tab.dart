@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../core/widgets/glass_container.dart';
 import '../../core/models/track.dart';
-import '../../core/di/service_locator.dart';
 import '../../core/services/youtube_service.dart';
+import '../../core/widgets/track_context_menu.dart';
+import '../../core/di/service_locator.dart';
 
 class SearchTab extends StatefulWidget {
   final Function(MusicTrack track) onPlayTrack;
@@ -54,6 +55,10 @@ class _SearchTabState extends State<SearchTab> {
       });
       debugPrint("YouTube search error: $e");
     }
+  }
+
+  void _showTrackActions(MusicTrack track) {
+    showTrackContextMenu(context, track);
   }
 
 
@@ -312,13 +317,16 @@ class _SearchTabState extends State<SearchTab> {
                       Icons.volume_up_rounded,
                       color: Theme.of(context).colorScheme.secondary,
                       size: 18,
-                    )
-                  else
-                    Icon(
-                      Icons.play_arrow_rounded,
-                      color: Theme.of(context).iconTheme.color?.withValues(alpha: 0.6),
-                      size: 18,
                     ),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    onTap: () => _showTrackActions(track),
+                    child: Icon(
+                      Icons.more_vert_rounded,
+                      color: Theme.of(context).iconTheme.color?.withValues(alpha: 0.6),
+                      size: 20,
+                    ),
+                  ),
                   const SizedBox(width: 4),
                 ],
               ),

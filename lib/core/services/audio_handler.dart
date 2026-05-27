@@ -3,6 +3,9 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import '../models/track.dart';
 import 'yt_audio_source.dart';
+import '../di/service_locator.dart';
+import 'playlist_service.dart';
+import 'youtube_service.dart';
 
 class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   // FIXED: Configure just_audio's native underlying network engine globally
@@ -15,7 +18,17 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   AudioPlayer get player => _player;
 
+  // ignore: deprecated_member_use
+  final _playlist = ConcatenatingAudioSource(children: []);
+
   MyAudioHandler() {
+    _player.setAudioSource(_playlist);
+    
+    _player.currentIndexStream.listen((index) {
+      if (index != null && index < queue.value.length) {
+        mediaItem.add(queue.value[index]);
+      }
+    });
     _player.playbackEventStream
         .map(_transformEvent)
         .listen(
@@ -25,22 +38,55 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
           },
         );
 
-    _player.processingStateStream.listen((state) {
+    _player.processingStateStream.listen((state) async {
       if (state == ProcessingState.completed) {
-        stop();
+        final playlistService = getIt<PlaylistService>();
+        if (playlistService.autoplayNotifier.value && mediaItem.value != null) {
+          final currentTrack = mediaItem.value!.toMusicTrack();
+          if (currentTrack.isYouTube) {
+            final videoId = _extractVideoId(currentTrack.url);
+            debugPrint('🎵 Playback completed. Fetching recommendations for: $videoId');
+            
+            // Set playback state to loading
+            playbackState.add(
+              playbackState.value.copyWith(
+                processingState: AudioProcessingState.loading,
+              ),
+            );
+
+            final ytService = getIt<YouTubeService>();
+            final recommendations = await ytService.getRecommendations(videoId);
+            if (recommendations.isNotEmpty) {
+              final nextTrack = recommendations.first;
+              debugPrint('🎵 Autoplaying recommended track: "${nextTrack.title}"');
+              await addQueueItem(nextTrack.toMediaItem());
+              return;
+            }
+          }
+        }
+        await stop();
       }
     });
   }
 
-  Uri? _safeParseUri(String raw) {
-    if (raw.isEmpty) return null;
-    try {
-      return Uri.parse(raw);
-    } catch (_) {
-      return null;
+  Future<AudioSource> _createAudioSource(MusicTrack track, MediaItem mediaItemValue) async {
+    if (track.isYouTube) {
+      final audioQuality = getIt<PlaylistService>().audioQualityNotifier.value;
+      debugPrint('🎵 [AudioHandler] Creating source with quality: "$audioQuality" → "${audioQuality.toLowerCase()}"');
+      return YouTubeAudioSource(
+        videoId: _extractVideoId(track.url),
+        quality: audioQuality.toLowerCase(),
+        tag: mediaItemValue,
+      );
+    } else if (track.isAsset) {
+      return AudioSource.asset(track.url, tag: mediaItemValue);
+    } else if (track.url.startsWith('http')) {
+      return AudioSource.uri(Uri.parse(track.url), tag: mediaItemValue);
+    } else {
+      return AudioSource.uri(Uri.file(track.url), tag: mediaItemValue);
     }
   }
-  
+
   /// Extracts a YouTube video ID from a full URL (or returns the original string if parsing fails).
   String _extractVideoId(String url) {
     try {
@@ -59,58 +105,42 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   Future<void> playTrack(MusicTrack track) async {
     try {
-      final mediaItemValue = MediaItem(
-        id: track.id,
-        album: 'Vinandi',
-        title: track.title,
-        artist: track.artist,
-        artUri: _safeParseUri(track.artUrl),
-        extras: {
-          'url': track.url,
-          'isAsset': track.isAsset,
-          'isYouTube': track.isYouTube,
-        },
+      _isResolvingStream = true;
+      playbackState.add(
+        playbackState.value.copyWith(
+          processingState: AudioProcessingState.loading,
+        ),
       );
 
-      mediaItem.add(mediaItemValue);
+      final mediaItemValue = track.toMediaItem();
+      final source = await _createAudioSource(track, mediaItemValue);
 
-      AudioSource source;
-      if (track.isYouTube) {
-        _isResolvingStream = true;
+      await _playlist.clear();
+      final newQueue = [mediaItemValue];
+      queue.add(newQueue);
+      await _playlist.add(source);
 
-        playbackState.add(
-          playbackState.value.copyWith(
-            processingState: AudioProcessingState.loading,
-          ),
-        );
-
-        debugPrint('🎵 Building YouTubeAudioSource for "${track.title}"');
-
-        // Use YouTubeAudioSource — streams bytes directly through just_audio,
-        // bypassing ExoPlayer's HTTP client. This avoids YouTube 403 errors
-        // caused by ExoPlayer's non-browser User-Agent.
-        source = YouTubeAudioSource(
-          videoId: _extractVideoId(track.url),
-          quality: 'high',
-          tag: mediaItemValue,
-        );
-        _isResolvingStream = false;
-      } else if (track.isAsset) {
-        source = AudioSource.asset(track.url, tag: mediaItemValue);
-      } else if (track.url.startsWith('http')) {
-        source = AudioSource.uri(Uri.parse(track.url), tag: mediaItemValue);
-      } else {
-        source = AudioSource.uri(Uri.file(track.url), tag: mediaItemValue);
+      // Log to local history for recommendations
+      try {
+        await getIt<PlaylistService>().logPlayedTrack(track);
+      } catch (e) {
+        debugPrint('⚠️ Failed to log track history: $e');
       }
 
-      debugPrint('🎵 Setting audio source…');
-      await _player.setAudioSource(source);
+      _isResolvingStream = false;
       debugPrint('🎵 Starting playback…');
       await play();
       debugPrint('🎵 Playback started ✓');
     } catch (e) {
       _isResolvingStream = false;
       debugPrint('❌ MyAudioHandler.playTrack failed: $e');
+      
+      // Ignore interruption errors caused by a new track superseding this one
+      if (e is PlayerInterruptedException || e.toString().contains('interrupted')) {
+        debugPrint('🎵 Playback superseded. Ignoring interruption.');
+        return;
+      }
+      
       playbackState.add(
         playbackState.value.copyWith(
           errorMessage: e.toString(),
@@ -133,6 +163,30 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   Future<void> stop() async {
     _isResolvingStream = false;
     await _player.stop();
+  }
+
+  @override
+  Future<void> skipToNext() => _player.seekToNext();
+
+  @override
+  Future<void> skipToPrevious() => _player.seekToPrevious();
+
+  @override
+  Future<void> addQueueItem(MediaItem mediaItem) async {
+    final track = mediaItem.toMusicTrack();
+    final source = await _createAudioSource(track, mediaItem);
+    await _playlist.add(source);
+    final newQueue = List<MediaItem>.from(queue.value)..add(mediaItem);
+    queue.add(newQueue);
+  }
+
+  @override
+  Future<void> insertQueueItem(int index, MediaItem mediaItem) async {
+    final track = mediaItem.toMusicTrack();
+    final source = await _createAudioSource(track, mediaItem);
+    await _playlist.insert(index, source);
+    final newQueue = List<MediaItem>.from(queue.value)..insert(index, mediaItem);
+    queue.add(newQueue);
   }
 
   PlaybackState _transformEvent(PlaybackEvent event) {
@@ -182,5 +236,31 @@ extension MediaItemMapper on MediaItem {
       isAsset: extras?['isAsset'] as bool? ?? false,
       isYouTube: extras?['isYouTube'] as bool? ?? false,
     );
+  }
+}
+
+extension MusicTrackMapper on MusicTrack {
+  MediaItem toMediaItem() {
+    return MediaItem(
+      id: id,
+      album: 'Vinandi',
+      title: title,
+      artist: artist,
+      artUri: _safeParseUriGlobal(artUrl),
+      extras: {
+        'url': url,
+        'isAsset': isAsset,
+        'isYouTube': isYouTube,
+      },
+    );
+  }
+}
+
+Uri? _safeParseUriGlobal(String raw) {
+  if (raw.isEmpty) return null;
+  try {
+    return Uri.parse(raw);
+  } catch (_) {
+    return null;
   }
 }

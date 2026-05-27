@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../core/widgets/glass_container.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/di/service_locator.dart';
+import '../../core/services/playlist_service.dart';
 
 class SettingsTab extends StatefulWidget {
   const SettingsTab({super.key});
@@ -11,7 +13,6 @@ class SettingsTab extends StatefulWidget {
 
 class _SettingsTabState extends State<SettingsTab> {
   bool _eqEnabled = false;
-  bool _highRes = true;
   double _gradSpeed = 1.0;
 
   @override
@@ -84,16 +85,61 @@ class _SettingsTabState extends State<SettingsTab> {
                   isDark: isDark,
                 ),
                 const SizedBox(height: 12),
-                _buildSwitchSetting(
-                  title: 'High Resolution Audio',
-                  subtitle: 'Stream/play songs in FLAC format if available',
-                  value: _highRes,
-                  onChanged: (val) => setState(() => _highRes = val),
-                  icon: Icons.high_quality_rounded,
-                  textColor: textColor,
-                  subTextColor: mutedTextColor,
-                  iconColor: iconColor,
-                  isDark: isDark,
+                ValueListenableBuilder<String>(
+                  valueListenable: getIt<PlaylistService>().audioQualityNotifier,
+                  builder: (context, audioQuality, child) {
+                    return _buildDropdownSetting(
+                      title: 'Audio Quality',
+                      subtitle: 'Streaming bitrate for YouTube audio',
+                      value: audioQuality,
+                      options: PlaylistService.qualityOptions,
+                      onChanged: (val) {
+                        if (val != null) getIt<PlaylistService>().setAudioQuality(val);
+                      },
+                      icon: Icons.high_quality_rounded,
+                      textColor: textColor,
+                      subTextColor: mutedTextColor,
+                      iconColor: iconColor,
+                      isDark: isDark,
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+                ValueListenableBuilder<String>(
+                  valueListenable: getIt<PlaylistService>().thumbnailQualityNotifier,
+                  builder: (context, thumbnailQuality, child) {
+                    return _buildDropdownSetting(
+                      title: 'Thumbnail Quality',
+                      subtitle: 'Resolution for album art and images',
+                      value: thumbnailQuality,
+                      options: PlaylistService.qualityOptions,
+                      onChanged: (val) {
+                        if (val != null) getIt<PlaylistService>().setThumbnailQuality(val);
+                      },
+                      icon: Icons.image_rounded,
+                      textColor: textColor,
+                      subTextColor: mutedTextColor,
+                      iconColor: iconColor,
+                      isDark: isDark,
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+                ValueListenableBuilder<bool>(
+                  valueListenable: getIt<PlaylistService>().autoplayNotifier,
+                  builder: (context, autoplayEnabled, child) {
+                    return _buildSwitchSetting(
+                      title: 'Autoplay Similar Songs',
+                      subtitle: 'Automatically play recommended related tracks',
+                      value: autoplayEnabled,
+                      onChanged: (val) => getIt<PlaylistService>().setAutoplay(val),
+                      icon: Icons.recommend_rounded,
+                      textColor: textColor,
+                      subTextColor: mutedTextColor,
+                      iconColor: iconColor,
+                      isDark: isDark,
+                    );
+                  },
                 ),
                 const SizedBox(height: 24),
                 _buildHeader('General Info', subTextColor),
@@ -178,6 +224,70 @@ class _SettingsTabState extends State<SettingsTab> {
             inactiveThumbColor: isDark ? Colors.white30 : Colors.black38,
             inactiveTrackColor: isDark ? Colors.white12 : Colors.black12,
             onChanged: onChanged,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDropdownSetting({
+    required String title,
+    required String subtitle,
+    required String value,
+    required List<String> options,
+    required ValueChanged<String?> onChanged,
+    required IconData icon,
+    required Color textColor,
+    required Color subTextColor,
+    required Color iconColor,
+    required bool isDark,
+  }) {
+    return GlassContainer(
+      blur: 15,
+      opacity: isDark ? 0.08 : 0.05,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      borderRadius: BorderRadius.circular(20),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: textColor.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: iconColor, size: 22),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(color: textColor, fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  style: TextStyle(color: subTextColor, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: value,
+              dropdownColor: isDark ? const Color(0xFF1E262C) : Colors.white,
+              icon: Icon(Icons.arrow_drop_down, color: textColor),
+              style: TextStyle(color: textColor, fontSize: 14, fontWeight: FontWeight.bold),
+              items: options.map((String option) {
+                return DropdownMenuItem<String>(
+                  value: option,
+                  child: Text(option),
+                );
+              }).toList(),
+              onChanged: onChanged,
+            ),
           ),
         ],
       ),

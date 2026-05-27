@@ -4,9 +4,12 @@ import 'features/navigation/navigation_shell.dart';
 import 'core/theme/app_theme.dart';
 import 'core/di/service_locator.dart';
 import 'core/services/audio_handler.dart';
+import 'core/services/playlist_service.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Hive.initFlutter();
   
   final handler = await AudioService.init(
     builder: () => MyAudioHandler(),
@@ -19,6 +22,7 @@ Future<void> main() async {
   );
 
   setupServiceLocator(handler);
+  await getIt<PlaylistService>().init();
 
   runApp(const VinandiApp());
 }

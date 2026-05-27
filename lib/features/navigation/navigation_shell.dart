@@ -17,6 +17,7 @@ import '../../core/models/position_data.dart';
 import '../home/home_tab.dart';
 import '../search/search_tab.dart';
 import '../playlists/playlists_tab.dart';
+import '../playlists/playlist_detail_screen.dart';
 import '../settings/settings_tab.dart';
 import '../player/now_playing_screen.dart';
 import '../player/widgets/mini_player.dart';
@@ -126,6 +127,18 @@ class _NavigationShellState extends State<NavigationShell> {
     );
   }
 
+  void _navigateToFavorites() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const PlaylistDetailScreen(
+          playlistName: 'Favorites',
+          isFavorites: true,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -147,6 +160,7 @@ class _NavigationShellState extends State<NavigationShell> {
                         currentTrack: _currentTrack,
                         onNavigateToSearch: () => setState(() => _currentIndex = 1),
                         onNavigateToPlaylists: () => setState(() => _currentIndex = 2),
+                        onNavigateToFavorites: _navigateToFavorites,
                       ),
                       SearchTab(
                         onPlayTrack: _playTrack,

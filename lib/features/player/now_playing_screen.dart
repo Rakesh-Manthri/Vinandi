@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:audio_service/audio_service.dart';
 import '../../core/widgets/glass_container.dart';
 import '../../core/theme/neo_shadow.dart';
 import '../../core/models/track.dart';
 import '../../core/models/position_data.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/di/service_locator.dart';
+import '../../core/services/playlist_service.dart';
 
 class NowPlayingScreen extends StatefulWidget {
   final AudioPlayer player;
@@ -23,7 +26,7 @@ class NowPlayingScreen extends StatefulWidget {
 }
 
 class _NowPlayingScreenState extends State<NowPlayingScreen> {
-  bool _isFavorited = false;
+  final _playlistService = getIt<PlaylistService>();
 
   @override
   void initState() {
@@ -34,6 +37,185 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
   void dispose() {
     super.dispose();
   }
+
+  void _showAddToPlaylistBottomSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        return GlassContainer(
+          blur: 20,
+          opacity: Theme.of(context).brightness == Brightness.dark ? 0.25 : 0.15,
+          padding: const EdgeInsets.all(24),
+          borderRadius: const BorderRadius.only(
+            topLeft: Radius.circular(28),
+            topRight: Radius.circular(28),
+          ),
+          borderWidth: 1.0,
+          borderColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.15),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Add to Playlist',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Flexible(
+                child: ValueListenableBuilder<Map<String, List<MusicTrack>>>(
+                  valueListenable: _playlistService.playlistsNotifier,
+                  builder: (context, playlists, child) {
+                    final playlistNames = playlists.keys.toList();
+                    if (playlistNames.isEmpty) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24.0),
+                        child: Center(
+                          child: Text(
+                            'No custom playlists. Create one in the Library tab first!',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+                    return ListView.builder(
+                      shrinkWrap: true,
+                      physics: const BouncingScrollPhysics(),
+                      itemCount: playlistNames.length,
+                      itemBuilder: (context, index) {
+                        final name = playlistNames[index];
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            name,
+                            style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+                          ),
+                          leading: Icon(
+                            Icons.playlist_add_rounded,
+                            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                          ),
+                          onTap: () async {
+                            await _playlistService.addTrackToPlaylist(name, widget.track);
+                            if (context.mounted) {
+                              Navigator.pop(context);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Added to playlist "$name"'),
+                                  duration: const Duration(seconds: 2),
+                                ),
+                              );
+                            }
+                          },
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showQueueBottomSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        return GlassContainer(
+          blur: 20,
+          opacity: Theme.of(context).brightness == Brightness.dark ? 0.25 : 0.15,
+          padding: const EdgeInsets.all(24),
+          borderRadius: const BorderRadius.only(
+            topLeft: Radius.circular(28),
+            topRight: Radius.circular(28),
+          ),
+          borderWidth: 1.0,
+          borderColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.15),
+          child: SizedBox(
+            height: MediaQuery.of(context).size.height * 0.6,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Up Next',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Expanded(
+                  child: StreamBuilder<List<MediaItem>>(
+                    stream: getIt<AudioHandler>().queue,
+                    builder: (context, snapshot) {
+                      final queue = snapshot.data ?? [];
+                      if (queue.isEmpty) {
+                        return const Center(child: Text('Queue is empty', style: TextStyle(color: Colors.white70)));
+                      }
+                      return ListView.builder(
+                        physics: const BouncingScrollPhysics(),
+                        itemCount: queue.length,
+                        itemBuilder: (context, index) {
+                          final item = queue[index];
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.network(
+                                item.artUri?.toString() ?? '',
+                                width: 48,
+                                height: 48,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) => Container(
+                                  width: 48,
+                                  height: 48,
+                                  color: Colors.grey[900],
+                                  child: const Icon(Icons.music_note, color: Colors.white54),
+                                ),
+                              ),
+                            ),
+                            title: Text(
+                              item.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                            ),
+                            subtitle: Text(
+                              item.artist ?? 'Unknown',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white70),
+                            ),
+                            onTap: () {
+                              getIt<AudioHandler>().skipToQueueItem(index);
+                              Navigator.pop(context);
+                            },
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
 
   String _formatDuration(Duration d) {
     final minutes = d.inMinutes.remainder(60).toString().padLeft(2, '0');
@@ -100,15 +282,18 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                           letterSpacing: 0.5,
                         ),
                       ),
-                      GlassContainer(
-                        blur: 15,
-                        opacity: 0.2,
-                        padding: const EdgeInsets.all(12),
-                        borderRadius: BorderRadius.circular(20),
-                        child: const Icon(
-                          Icons.more_horiz_rounded,
-                          color: Colors.white,
-                          size: 24,
+                      GestureDetector(
+                        onTap: _showAddToPlaylistBottomSheet,
+                        child: GlassContainer(
+                          blur: 15,
+                          opacity: 0.2,
+                          padding: const EdgeInsets.all(12),
+                          borderRadius: BorderRadius.circular(20),
+                          child: const Icon(
+                            Icons.more_horiz_rounded,
+                            color: Colors.white,
+                            size: 24,
+                          ),
                         ),
                       ),
                     ],
@@ -193,19 +378,21 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                         ),
                       ),
                       const SizedBox(width: 16),
-                      GestureDetector(
-                        onTap: () {
-                          setState(() {
-                            _isFavorited = !_isFavorited;
-                          });
+                      ValueListenableBuilder<List<MusicTrack>>(
+                        valueListenable: _playlistService.favoritesNotifier,
+                        builder: (context, favorites, child) {
+                          final isFav = _playlistService.isFavorite(widget.track);
+                          return GestureDetector(
+                            onTap: () async {
+                              await _playlistService.toggleFavorite(widget.track);
+                            },
+                            child: Icon(
+                              isFav ? Icons.favorite : Icons.favorite_border,
+                              color: isFav ? Colors.cyanAccent : Colors.white70,
+                              size: 32,
+                            ),
+                          );
                         },
-                        child: Icon(
-                          _isFavorited ? Icons.favorite : Icons.favorite_border,
-                          color: _isFavorited
-                              ? Colors.cyanAccent
-                              : Colors.white70,
-                          size: 32,
-                        ),
                       ),
                     ],
                   ),
@@ -297,7 +484,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                       // Skip Prev Control
                       GestureDetector(
                         onTap: () {
-                          // Standard action placeholder
+                          getIt<AudioHandler>().skipToPrevious();
                         },
                         child: const Icon(
                           Icons.skip_previous_rounded,
@@ -386,7 +573,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                       // Skip Next Control
                       GestureDetector(
                         onTap: () {
-                          // Standard action placeholder
+                          getIt<AudioHandler>().skipToNext();
                         },
                         child: const Icon(
                           Icons.skip_next_rounded,
@@ -395,11 +582,14 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                         ),
                       ),
 
-                      // Loop Repeat Control Placeholder
-                      const Icon(
-                        Icons.repeat_rounded,
-                        color: Colors.white60,
-                        size: 26,
+                      // Queue Control
+                      GestureDetector(
+                        onTap: _showQueueBottomSheet,
+                        child: const Icon(
+                          Icons.queue_music_rounded,
+                          color: Colors.white60,
+                          size: 26,
+                        ),
                       ),
                     ],
                   ),

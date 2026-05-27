@@ -1,10 +1,31 @@
 import 'package:flutter/foundation.dart';
 import '../models/track.dart';
+import '../di/service_locator.dart';
+import 'playlist_service.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
+import 'package:yt_music/client.dart';
+import 'package:yt_music/modals/yt_config.dart';
+import 'package:yt_music/ytmusic.dart';
 
 class YouTubeStreamResult {
   final String url;
   const YouTubeStreamResult({required this.url});
+}
+
+class MusicAlbum {
+  final String id;
+  final String title;
+  final String artist;
+  final String artUrl;
+  final String subtitle;
+
+  const MusicAlbum({
+    required this.id,
+    required this.title,
+    required this.artist,
+    required this.artUrl,
+    required this.subtitle,
+  });
 }
 
 class YouTubeService {
@@ -73,21 +94,228 @@ class YouTubeService {
       final searchResults = await yt.search.search(query);
       final List<MusicTrack> tracks = [];
       for (final video in searchResults) {
+        try {
+          // Attempt to extract properties; this might fail for channels/playlists
+          // if the search API returns mixed content.
+          tracks.add(MusicTrack(
+            id: video.id.value,
+            title: video.title,
+            artist: video.author,
+            url: video.url,
+            artUrl: video.thumbnails.lowResUrl,
+            isYouTube: true,
+          ));
+        } catch (e) {
+          debugPrint('⚠️ Skipping unsupported search result: $e');
+        }
+      }
+      return tracks;
+    } catch (e, st) {
+      debugPrint('❌ YouTube search failed: $e\n$st');
+      rethrow;
+    } finally {
+      yt.close();
+    }
+  }
+
+  /// Fetches related/recommended songs for a given YouTube video ID.
+  Future<List<MusicTrack>> getRecommendations(String videoId) async {
+    final yt = YoutubeExplode();
+    try {
+      debugPrint('🎵 Fetching recommendations for: $videoId');
+      final video = await yt.videos.get(videoId);
+      final relatedVideos = await yt.videos.getRelatedVideos(video);
+      if (relatedVideos == null) return [];
+
+      final List<MusicTrack> tracks = [];
+      for (final v in relatedVideos) {
         tracks.add(MusicTrack(
-          id: video.id.value,
-          title: video.title,
-          artist: video.author,
-          url: video.url,
-          artUrl: video.thumbnails.lowResUrl,
+          id: v.id.value,
+          title: v.title,
+          artist: v.author,
+          url: v.url,
+          artUrl: v.thumbnails.lowResUrl,
           isYouTube: true,
         ));
       }
       return tracks;
     } catch (e) {
-      debugPrint('❌ YouTube search failed: $e');
-      rethrow;
+      debugPrint('❌ YouTube recommendations lookup failed: $e');
+      return [];
     } finally {
       yt.close();
     }
+  }
+
+  /// Fetches the latest music releases via a curated search query.
+  Future<List<MusicTrack>> getLatestReleases() async {
+    return _searchMusicTracks(
+      'new music releases latest songs',
+      fallbackQuery: 'latest new songs audio release',
+    );
+  }
+
+  /// Fetches popular albums from YouTube Music.
+  Future<List<MusicAlbum>> getPopularAlbums() async {
+    try {
+      final ytMusic = await _getYTMusic();
+      final result = await ytMusic.search('popular albums', filter: 'albums');
+      final sections = result['sections'] as List<dynamic>? ?? [];
+      final albums = <MusicAlbum>[];
+
+      for (final section in sections) {
+        final contents = section['contents'] as List<dynamic>? ?? [];
+        for (final item in contents) {
+          if (item is! Map) continue;
+          final title = item['title'] as String? ?? '';
+          if (title.isEmpty) continue;
+
+          final endpoint = item['endpoint'];
+          final browseId = endpoint is Map ? endpoint['browseId'] as String? : null;
+          final thumbnails = item['thumbnails'] as List<dynamic>? ?? [];
+          final artists = item['artists'] as List<dynamic>? ?? [];
+          final artist = artists.isNotEmpty && artists.first is Map
+              ? (artists.first['name'] as String? ?? 'Various Artists')
+              : _artistFromSubtitle(item['subtitle'] as String?);
+
+          albums.add(
+            MusicAlbum(
+              id: browseId ?? title,
+              title: title,
+              artist: artist,
+              artUrl: _bestThumbnailUrl(thumbnails),
+              subtitle: item['subtitle'] as String? ?? 'Album',
+            ),
+          );
+        }
+      }
+
+      return albums.take(12).toList();
+    } catch (e, st) {
+      debugPrint('âŒ YouTube Music popular albums failed: $e\n$st');
+      return [];
+    }
+  }
+
+  /// Fetches popular trending songs as a fallback
+  Future<List<MusicTrack>> getTrendingSongs() async {
+    return _searchMusicTracks(
+      'popular songs trending music',
+      fallbackQuery: 'popular trending music hits audio',
+    );
+  }
+
+  YTConfig? _ytConfig;
+
+  Future<YTMusic> _getYTMusic() async {
+    if (_ytConfig == null) {
+      _ytConfig = await YTClient.getConfig();
+      if (_ytConfig == null) throw Exception("Failed to get YouTube Music config");
+    }
+    return YTMusic(config: _ytConfig!);
+  }
+
+  /// Fetches the dynamic YouTube Music home feed (chips and sections).
+  Future<Map<String, dynamic>> getHomeFeed() async {
+    try {
+      final ytMusic = await _getYTMusic();
+      final feed = await ytMusic.browse();
+      return feed;
+    } catch (e, st) {
+      debugPrint('❌ YouTube Music browse failed: $e\n$st');
+      return {'chips': [], 'sections': []};
+    }
+  }
+
+  /// Fetches the next page of the YouTube Music home feed.
+  Future<Map<String, dynamic>> getHomeFeedContinuation(String continuation) async {
+    try {
+      final ytMusic = await _getYTMusic();
+      final feed = await ytMusic.browseContinuation(additionalParams: continuation);
+      return feed;
+    } catch (e, st) {
+      debugPrint('❌ YouTube Music browse continuation failed: $e\n$st');
+      return {'sections': []};
+    }
+  }
+
+  Future<List<MusicTrack>> _searchMusicTracks(
+    String query, {
+    required String fallbackQuery,
+  }) async {
+    try {
+      final ytMusic = await _getYTMusic();
+      final result = await ytMusic.search(query, filter: 'songs');
+      final tracks = _tracksFromMusicSections(result['sections'] as List<dynamic>? ?? []);
+      if (tracks.isNotEmpty) return tracks.take(15).toList();
+    } catch (e, st) {
+      debugPrint('âš ï¸ YouTube Music song search failed for "$query": $e\n$st');
+    }
+
+    return searchSongs(fallbackQuery);
+  }
+
+  List<MusicTrack> _tracksFromMusicSections(List<dynamic> sections) {
+    final tracks = <MusicTrack>[];
+    for (final section in sections) {
+      if (section is! Map) continue;
+      final contents = section['contents'] as List<dynamic>? ?? [];
+      for (final item in contents) {
+        if (item is! Map) continue;
+        final videoId = item['videoId'] as String?;
+        final title = item['title'] as String? ?? '';
+        if (videoId == null || videoId.isEmpty || title.isEmpty) continue;
+
+        final thumbnails = item['thumbnails'] as List<dynamic>? ?? [];
+        final artists = item['artists'] as List<dynamic>? ?? [];
+        final artist = artists.isNotEmpty && artists.first is Map
+            ? (artists.first['name'] as String? ?? 'Unknown Artist')
+            : _artistFromSubtitle(item['subtitle'] as String?);
+
+        tracks.add(
+          MusicTrack(
+            id: videoId,
+            title: title,
+            artist: artist,
+            url: 'https://youtube.com/watch?v=$videoId',
+            artUrl: _bestThumbnailUrl(thumbnails),
+            isYouTube: true,
+          ),
+        );
+      }
+    }
+    return tracks;
+  }
+
+  String _bestThumbnailUrl(List<dynamic> thumbnails) {
+    if (thumbnails.isEmpty) return '';
+    final sorted = thumbnails.whereType<Map>().toList()
+      ..sort((a, b) {
+        final widthA = a['width'] as int? ?? 0;
+        final widthB = b['width'] as int? ?? 0;
+        return widthB.compareTo(widthA); // Descending (High to Low)
+      });
+      
+    if (sorted.isEmpty) return '';
+    
+    final quality = getIt<PlaylistService>().thumbnailQualityNotifier.value.toLowerCase();
+    if (quality == 'low') {
+      return sorted.last['url'] as String? ?? '';
+    } else if (quality == 'medium') {
+      return sorted[sorted.length ~/ 2]['url'] as String? ?? '';
+    }
+    // High default
+    return sorted.first['url'] as String? ?? '';
+  }
+
+  String _artistFromSubtitle(String? subtitle) {
+    if (subtitle == null || subtitle.trim().isEmpty) return 'Unknown Artist';
+    final normalized = subtitle.replaceAll(String.fromCharCode(0x2022), '|');
+    final parts = normalized
+        .split('|')
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty && part.toLowerCase() != 'album')
+        .toList();
+    return parts.isNotEmpty ? parts.last : subtitle;
   }
 }

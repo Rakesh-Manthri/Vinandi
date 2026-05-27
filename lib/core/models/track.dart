@@ -16,4 +16,28 @@ class MusicTrack {
     this.isAsset = false,
     this.isYouTube = false,
   });
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'title': title,
+      'artist': artist,
+      'url': url,
+      'artUrl': artUrl,
+      'isAsset': isAsset,
+      'isYouTube': isYouTube,
+    };
+  }
+
+  factory MusicTrack.fromJson(Map<String, dynamic> json) {
+    return MusicTrack(
+      id: json['id'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      artist: json['artist'] as String? ?? '',
+      url: json['url'] as String? ?? '',
+      artUrl: json['artUrl'] as String? ?? '',
+      isAsset: json['isAsset'] as bool? ?? false,
+      isYouTube: json['isYouTube'] as bool? ?? false,
+    );
+  }
 }
