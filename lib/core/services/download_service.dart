@@ -1,39 +1,25 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 import '../models/track.dart';
 
 class DownloadService {
-  final YoutubeExplode _yt = YoutubeExplode();
-
-  Future<bool> requestPermission() async {
-    if (Platform.isAndroid) {
-      if (await Permission.audio.request().isGranted ||
-          await Permission.storage.request().isGranted || 
-          await Permission.manageExternalStorage.request().isGranted) {
-        return true;
-      }
-      return false;
-    }
-    return true; // iOS handles it via Info.plist mostly
-  }
 
   Future<String?> _getDownloadPath() async {
     Directory? dir;
     if (Platform.isAndroid) {
-      // Use Downloads directory
-      dir = Directory('/storage/emulated/0/Download/Vinandi');
-      if (!await dir.exists()) {
-        try {
-          await dir.create(recursive: true);
-        } catch (_) {
-          dir = await getExternalStorageDirectory();
-        }
+      final extDir = await getExternalStorageDirectory();
+      if (extDir != null) {
+        dir = Directory('${extDir.path}/Downloads');
+      } else {
+        dir = await getApplicationDocumentsDirectory();
       }
     } else {
       dir = await getApplicationDocumentsDirectory();
+    }
+    if (dir != null && !await dir.exists()) {
+      await dir.create(recursive: true);
     }
     return dir?.path;
   }
@@ -54,44 +40,71 @@ class DownloadService {
   Future<void> downloadTrack(MusicTrack track, {Function(double progress)? onProgress}) async {
     if (!track.isYouTube) throw Exception('Only YouTube tracks can be downloaded currently');
 
-    final hasPermission = await requestPermission();
-    if (!hasPermission) throw Exception('Storage permission denied');
-
     final dirPath = await _getDownloadPath();
     if (dirPath == null) throw Exception('Could not access storage directory');
 
     final videoId = _extractVideoId(track.url);
-    final manifest = await _yt.videos.streamsClient.getManifest(videoId);
-    
-    // Always use highest quality for downloads
-    final audioStreamInfo = manifest.audioOnly.sortByBitrate().firstOrNull;
-    if (audioStreamInfo == null) throw Exception('No audio stream found');
+    debugPrint('⬇️ [Download] Starting download for videoId: $videoId');
+    debugPrint('⬇️ [Download] Track URL: ${track.url}');
+    debugPrint('⬇️ [Download] Download path: $dirPath');
 
-    final sanitizedTitle = track.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '');
-    final file = File('$dirPath/$sanitizedTitle.${audioStreamInfo.container.name}');
+    // Use a fresh YoutubeExplode instance per download (matches working playback pattern)
+    final yt = YoutubeExplode();
+    try {
+      debugPrint('⬇️ [Download] Fetching stream manifest...');
+      final manifest = await yt.videos.streams.getManifest(
+        videoId,
+        requireWatchPage: true,
+        ytClients: [YoutubeApiClient.androidVr],
+      );
 
-    if (await file.exists()) {
-      throw Exception('File already downloaded');
-    }
-
-    final stream = _yt.videos.streamsClient.get(audioStreamInfo, 0, audioStreamInfo.size.totalBytes);
-    final fileStream = file.openWrite();
-
-    final totalBytes = audioStreamInfo.size.totalBytes;
-    int downloadedBytes = 0;
-
-    await for (final data in stream) {
-      downloadedBytes += data.length;
-      fileStream.add(data);
-      if (onProgress != null && totalBytes > 0) {
-        onProgress(downloadedBytes / totalBytes);
+      final sorted = manifest.audioOnly.sortByBitrate().toList();
+      debugPrint('⬇️ [Download] Found ${sorted.length} audio streams:');
+      for (final s in sorted) {
+        debugPrint('   ${s.bitrate.kiloBitsPerSecond}kbps - ${s.codec.mimeType} - ${s.size}');
       }
+
+      // Always use highest quality for downloads
+      final audioStreamInfo = sorted.isNotEmpty ? sorted.first : null;
+      if (audioStreamInfo == null) throw Exception('No audio stream found');
+
+      debugPrint('⬇️ [Download] Selected: ${audioStreamInfo.bitrate.kiloBitsPerSecond}kbps ${audioStreamInfo.codec.mimeType}');
+
+      final sanitizedTitle = track.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '');
+      final file = File('$dirPath/$sanitizedTitle.${audioStreamInfo.container.name}');
+
+      if (await file.exists()) {
+        throw Exception('File already downloaded');
+      }
+
+      debugPrint('⬇️ [Download] Target file: ${file.path}');
+      debugPrint('⬇️ [Download] Total size: ${audioStreamInfo.size.totalBytes} bytes');
+
+      final stream = yt.videos.streams.get(audioStreamInfo, 0, audioStreamInfo.size.totalBytes);
+      final fileStream = file.openWrite();
+
+      final totalBytes = audioStreamInfo.size.totalBytes;
+      int downloadedBytes = 0;
+
+      await for (final data in stream) {
+        downloadedBytes += data.length;
+        fileStream.add(data);
+        if (onProgress != null && totalBytes > 0) {
+          onProgress(downloadedBytes / totalBytes);
+        }
+      }
+
+      await fileStream.flush();
+      await fileStream.close();
+
+      debugPrint('⬇️ [Download] ✅ Complete: ${file.path} ($downloadedBytes bytes written)');
+    } catch (e, st) {
+      debugPrint('⬇️ [Download] ❌ Failed: $e');
+      debugPrint('⬇️ [Download] Stack trace: $st');
+      rethrow;
+    } finally {
+      yt.close();
     }
-
-    await fileStream.flush();
-    await fileStream.close();
-
-    debugPrint('🎵 Download complete: ${file.path}');
   }
 
   Future<List<MusicTrack>> getDownloadedTracks() async {

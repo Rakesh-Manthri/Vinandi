@@ -18,7 +18,6 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
   final _playlistService = getIt<PlaylistService>();
 
   void _showCreatePlaylistDialog() {
-
     final controller = TextEditingController();
     showDialog(
       context: context,
@@ -29,8 +28,8 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
           content: GlassContainer(
             blur: 20,
             opacity: Theme.of(context).brightness == Brightness.dark
-                ? 0.2
-                : 0.1,
+                ? 0.1
+                : 0.5,
             padding: const EdgeInsets.all(24),
             borderRadius: BorderRadius.circular(28),
             borderWidth: 1.0,
@@ -104,10 +103,9 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                       ),
                       onPressed: () async {
                         if (controller.text.isNotEmpty) {
-                          await _playlistService.createPlaylist(controller.text);
-                          if (context.mounted) {
-                            Navigator.pop(context);
-                          }
+                          final name = controller.text;
+                          Navigator.pop(context);
+                          await _playlistService.createPlaylist(name);
                         }
                       },
                       child: const Text('Create'),
@@ -128,12 +126,16 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
       animation: Listenable.merge([
         _playlistService.favoritesNotifier,
         _playlistService.playlistsNotifier,
+        _playlistService.historyNotifier,
       ]),
       builder: (context, child) {
         final favoritesCount = _playlistService.favoritesNotifier.value.length;
+        final historyCount = _playlistService.historyNotifier.value.length;
         final playlists = _playlistService.playlistsNotifier.value;
         final customPlaylistNames = playlists.keys.toList();
-        final totalCardsCount = customPlaylistNames.length + 2; // +1 for Favorites, +1 for Downloads
+        final totalCardsCount =
+            customPlaylistNames.length +
+            3; // +1 Favorites, +1 Downloads, +1 History
 
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
@@ -188,7 +190,8 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                         onTap: _showCreatePlaylistDialog,
                         child: GlassContainer(
                           blur: 15,
-                          opacity: Theme.of(context).brightness == Brightness.dark
+                          opacity:
+                              Theme.of(context).brightness == Brightness.dark
                               ? 0.05
                               : 0.03,
                           padding: const EdgeInsets.all(16),
@@ -200,15 +203,13 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                                 padding: const EdgeInsets.all(16),
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurface.withValues(alpha: 0.05),
+                                  color: Theme.of(context).colorScheme.onSurface
+                                      .withValues(alpha: 0.05),
                                 ),
                                 child: Icon(
                                   Icons.add_rounded,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurface.withValues(alpha: 0.6),
+                                  color: Theme.of(context).colorScheme.onSurface
+                                      .withValues(alpha: 0.6),
                                   size: 32,
                                 ),
                               ),
@@ -216,9 +217,8 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                               Text(
                                 'Add Playlist',
                                 style: TextStyle(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurface.withValues(alpha: 0.6),
+                                  color: Theme.of(context).colorScheme.onSurface
+                                      .withValues(alpha: 0.6),
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -231,23 +231,39 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
 
                     final bool isFav = index == 0;
                     final bool isDownloads = index == 1;
+                    final bool isHistory = index == 2;
                     final String title;
-                    final int? count; // null for downloads since we don't listen to download count directly here
+                    final int?
+                    count; // null for downloads since we don't listen to download count directly here
                     final List<Color> gradientColors;
                     final IconData icon;
 
                     if (isFav) {
                       title = 'Favorites';
                       count = favoritesCount;
-                      gradientColors = [VinandiTheme.gold, VinandiTheme.offWhite];
+                      gradientColors = [
+                        VinandiTheme.gold,
+                        VinandiTheme.offWhite,
+                      ];
                       icon = Icons.favorite_rounded;
                     } else if (isDownloads) {
                       title = 'Downloads';
                       count = null;
-                      gradientColors = [VinandiTheme.teal, VinandiTheme.offWhite];
+                      gradientColors = [
+                        VinandiTheme.teal,
+                        VinandiTheme.offWhite,
+                      ];
                       icon = Icons.download_done_rounded;
+                    } else if (isHistory) {
+                      title = 'History';
+                      count = historyCount;
+                      gradientColors = [
+                        const Color(0xFF7C4DFF),
+                        VinandiTheme.teal,
+                      ];
+                      icon = Icons.history_rounded;
                     } else {
-                      final name = customPlaylistNames[index - 2];
+                      final name = customPlaylistNames[index - 3];
                       title = name;
                       count = playlists[name]?.length ?? 0;
                       // Alternate gradient colors based on index
@@ -264,6 +280,16 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                             context,
                             MaterialPageRoute(
                               builder: (context) => const DownloadsScreen(),
+                            ),
+                          );
+                        } else if (isHistory) {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => PlaylistDetailScreen(
+                                playlistName: 'History',
+                                isHistory: true,
+                              ),
                             ),
                           );
                         } else {
@@ -322,9 +348,8 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                               Text(
                                 '$count songs',
                                 style: TextStyle(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurface.withValues(alpha: 0.6),
+                                  color: Theme.of(context).colorScheme.onSurface
+                                      .withValues(alpha: 0.6),
                                   fontSize: 12,
                                 ),
                               )
@@ -332,9 +357,8 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                               Text(
                                 'Offline tracks',
                                 style: TextStyle(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurface.withValues(alpha: 0.6),
+                                  color: Theme.of(context).colorScheme.onSurface
+                                      .withValues(alpha: 0.6),
                                   fontSize: 12,
                                 ),
                               ),

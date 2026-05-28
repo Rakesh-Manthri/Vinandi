@@ -12,6 +12,7 @@ import '../../core/di/service_locator.dart';
 import '../../core/services/audio_handler.dart';
 import '../../core/models/track.dart';
 import '../../core/models/position_data.dart';
+import '../../core/services/playlist_service.dart';
 
 
 import '../home/home_tab.dart';
@@ -70,24 +71,38 @@ class _NavigationShellState extends State<NavigationShell> {
     try {
       final result = await FilePicker.pickFiles(
         type: FileType.audio,
-        allowMultiple: false,
+        allowMultiple: true,
       );
 
-      if (result != null && result.files.single.path != null) {
-        final filePath = result.files.single.path!;
-        final fileName = result.files.single.name;
-        final trackName = fileName.split('.').first;
+      if (result != null && result.files.isNotEmpty) {
+        final playlistService = getIt<PlaylistService>();
+        const playlistName = 'Local Imports';
+        await playlistService.createPlaylist(playlistName);
 
-        final newTrack = MusicTrack(
-          id: filePath,
-          title: trackName,
-          artist: 'Local Track',
-          url: filePath,
-          artUrl: 'https://picsum.photos/300/300?random=99',
-          isAsset: false,
-        );
+        final List<MusicTrack> importedTracks = [];
+        for (final file in result.files) {
+          if (file.path != null) {
+            final filePath = file.path!;
+            final fileName = file.name;
+            final trackName = fileName.split('.').first;
 
-        await _audioHandler.playTrack(newTrack);
+            final track = MusicTrack(
+              id: filePath,
+              title: trackName,
+              artist: 'Local Track',
+              url: filePath,
+              artUrl: 'https://picsum.photos/300/300?random=${filePath.hashCode.abs()}',
+              isAsset: false,
+            );
+
+            await playlistService.addTrackToPlaylist(playlistName, track);
+            importedTracks.add(track);
+          }
+        }
+
+        if (importedTracks.isNotEmpty) {
+          await _audioHandler.playTrack(importedTracks.first);
+        }
       }
     } catch (e) {
       debugPrint("Error picking local audio: $e");
@@ -141,6 +156,9 @@ class _NavigationShellState extends State<NavigationShell> {
 
   @override
   Widget build(BuildContext context) {
+    final bottomPadding = MediaQuery.of(context).padding.bottom;
+    final double clearance = (_currentTrack != null ? 120.0 : 64.0) + (bottomPadding > 0 ? bottomPadding - 20.0 : 0.0);
+
     return Scaffold(
       body: MeshBackground(
         child: SafeArea(
@@ -150,7 +168,7 @@ class _NavigationShellState extends State<NavigationShell> {
               // Main Tab View Stack
               Positioned.fill(
                 child: Padding(
-                  padding: const EdgeInsets.only(bottom: 120.0), // Padding to clear miniplayer + bottom bar
+                  padding: EdgeInsets.only(bottom: clearance),
                   child: IndexedStack(
                     index: _currentIndex,
                     children: [
@@ -207,8 +225,10 @@ class _NavigationShellState extends State<NavigationShell> {
   }
 
   Widget _buildBottomNavBar() {
+    final bottomPadding = MediaQuery.of(context).padding.bottom;
+    final double bottomMargin = bottomPadding > 0 ? bottomPadding : 20.0;
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+      margin: EdgeInsets.fromLTRB(16, 0, 16, bottomMargin),
       child: GlassContainer(
         blur: 20,
         opacity: 0.15,

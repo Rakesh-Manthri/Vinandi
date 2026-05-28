@@ -52,7 +52,22 @@ class _HomeTabState extends State<HomeTab> {
   @override
   void initState() {
     super.initState();
+    _playlistService.historyNotifier.addListener(_onHistoryChanged);
     _loadHomepageData();
+  }
+
+  @override
+  void dispose() {
+    _playlistService.historyNotifier.removeListener(_onHistoryChanged);
+    super.dispose();
+  }
+
+  void _onHistoryChanged() {
+    if (!mounted) return;
+    setState(() {
+      _keepListening = _playlistService.getKeepListening();
+      _quickPicks = _playlistService.getQuickPicks();
+    });
   }
 
   Future<void> _loadHomepageData() async {
@@ -99,8 +114,12 @@ class _HomeTabState extends State<HomeTab> {
       final feed = await _youtubeService.getHomeFeed();
       if (mounted) {
         setState(() {
-          _chips = feed['chips'] ?? [];
-          _dynamicSections = List<Map<String, dynamic>>.from(feed['sections'] ?? []);
+          _chips = feed['chips'] as List<dynamic>? ?? [];
+          final rawSections = feed['sections'] as List<dynamic>? ?? [];
+          _dynamicSections = rawSections
+              .whereType<Map>()
+              .map((s) => Map<String, dynamic>.from(s))
+              .toList();
           _isLoadingFeed = false;
         });
       }
@@ -252,73 +271,7 @@ class _HomeTabState extends State<HomeTab> {
                   ),
                 ],
               ),
-              const SizedBox(height: 24),
-
-              // Chips Row
-              if (_chips.isNotEmpty)
-                SizedBox(
-                  height: 40,
-                  child: ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
-                    itemCount: _chips.length,
-                    itemBuilder: (context, index) {
-                      final chip = _chips[index];
-                      final isSelected = chip['isPrimary'] == true;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 12),
-                        child: GestureDetector(
-                          onTap: () async {
-                            if (chip['endpoint'] != null) {
-                              setState(() {
-                                _isLoadingFeed = true;
-                                _chips = _chips.map((c) {
-                                  c['isPrimary'] = c == chip;
-                                  return c;
-                                }).toList();
-                              });
-                              try {
-                                final feed = await _youtubeService.getHomeFeedContinuation(chip['endpoint']);
-                                if (mounted) {
-                                  setState(() {
-                                    _dynamicSections = List<Map<String, dynamic>>.from(feed['sections'] ?? []);
-                                    _isLoadingFeed = false;
-                                  });
-                                }
-                              } catch (e) {
-                                if (mounted) {
-                                  setState(() {
-                                    _feedError = e.toString();
-                                    _isLoadingFeed = false;
-                                  });
-                                }
-                              }
-                            }
-                          },
-                          child: GlassContainer(
-                            blur: 15,
-                            opacity: isSelected ? 0.3 : 0.1,
-                            borderRadius: BorderRadius.circular(20),
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                            child: Center(
-                              child: Text(
-                                chip['text'] ?? '',
-                                style: TextStyle(
-                                  color: isSelected ? VinandiTheme.gold : Theme.of(context).colorScheme.onSurface,
-                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              const SizedBox(height: 24),
-
-              // Dynamic Playlists row
-              _buildPlaylistsSection(),
+              const SizedBox(height: 8),
 
               _buildTrackSection(
                 title: 'Latest Releases',
@@ -505,156 +458,7 @@ class _HomeTabState extends State<HomeTab> {
     );
   }
 
-  Widget _buildPlaylistsSection() {
-    return AnimatedBuilder(
-      animation: Listenable.merge([
-        _playlistService.favoritesNotifier,
-        _playlistService.playlistsNotifier,
-      ]),
-      builder: (context, child) {
-        final favoritesCount = _playlistService.favoritesNotifier.value.length;
-        final playlists = _playlistService.playlistsNotifier.value;
-        final customPlaylistNames = playlists.keys.toList();
 
-        final List<_PlaylistCardData> playlistCards = [];
-
-        playlistCards.add(_PlaylistCardData(
-          title: 'Favorites',
-          count: favoritesCount,
-          isFavorites: true,
-          gradientColors: [VinandiTheme.gold, VinandiTheme.offWhite],
-        ));
-
-        for (int i = 0; i < customPlaylistNames.length; i++) {
-          final name = customPlaylistNames[i];
-          final count = playlists[name]?.length ?? 0;
-          playlistCards.add(_PlaylistCardData(
-            title: name,
-            count: count,
-            isFavorites: false,
-            gradientColors: i % 2 == 0
-                ? [VinandiTheme.teal, VinandiTheme.gold]
-                : [VinandiTheme.deepTeal, VinandiTheme.teal],
-          ));
-        }
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 32),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Your Playlists',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurface,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                GestureDetector(
-                  onTap: widget.onNavigateToPlaylists,
-                  child: const Text(
-                    'See All',
-                    style: TextStyle(
-                      color: VinandiTheme.gold,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 170,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                itemCount: playlistCards.length,
-                itemBuilder: (context, index) {
-                  final playlist = playlistCards[index];
-                  return Container(
-                    width: 140,
-                    margin: const EdgeInsets.only(right: 16),
-                    child: GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => PlaylistDetailScreen(
-                              playlistName: playlist.title,
-                              isFavorites: playlist.isFavorites,
-                            ),
-                          ),
-                        );
-                      },
-                      child: GlassContainer(
-                        blur: 15,
-                        opacity: 0.1,
-                        padding: const EdgeInsets.all(12),
-                        borderRadius: BorderRadius.circular(24),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(16),
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: playlist.gradientColors,
-                                  ),
-                                  boxShadow: NeoShadow.softLift,
-                                ),
-                                child: Center(
-                                  child: Icon(
-                                    playlist.isFavorites
-                                        ? Icons.favorite_rounded
-                                        : Icons.queue_music_rounded,
-                                    size: 32,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              playlist.title,
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.onSurface,
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${playlist.count} songs',
-                              style: TextStyle(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurface
-                                    .withValues(alpha: 0.6),
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
 
   Widget _buildTrackSection({
     required String title,
@@ -968,7 +772,7 @@ class _HomeTabState extends State<HomeTab> {
                                       height: 20,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
-                                        valueColor: AlwaysStoppedAnimation<Color>(VinandiTheme.gold),
+                                        color: VinandiTheme.gold,
                                       ),
                                     ),
                                   ),
@@ -1108,18 +912,4 @@ class _HomeTabState extends State<HomeTab> {
       ),
     );
   }
-}
-
-class _PlaylistCardData {
-  final String title;
-  final int count;
-  final bool isFavorites;
-  final List<Color> gradientColors;
-
-  const _PlaylistCardData({
-    required this.title,
-    required this.count,
-    required this.isFavorites,
-    required this.gradientColors,
-  });
 }

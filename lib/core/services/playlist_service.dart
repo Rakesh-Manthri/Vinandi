@@ -13,6 +13,7 @@ class PlaylistService {
   // Reactively notify UI on change
   final ValueNotifier<List<MusicTrack>> favoritesNotifier = ValueNotifier<List<MusicTrack>>([]);
   final ValueNotifier<Map<String, List<MusicTrack>>> playlistsNotifier = ValueNotifier<Map<String, List<MusicTrack>>>( {});
+  final ValueNotifier<List<MusicTrack>> historyNotifier = ValueNotifier<List<MusicTrack>>([]);
   final ValueNotifier<bool> autoplayNotifier = ValueNotifier<bool>(true);
 
   // Quality Settings ('High', 'Medium', 'Low')
@@ -27,6 +28,7 @@ class PlaylistService {
 
     _loadFavorites();
     _loadPlaylists();
+    _loadHistory();
     autoplayNotifier.value = _settingsBox.get('autoplay', defaultValue: true) as bool;
     audioQualityNotifier.value = _normalizeQuality(
       _settingsBox.get('audioQuality', defaultValue: 'High'),
@@ -42,6 +44,10 @@ class PlaylistService {
 
     _playlistsBox.listenable().addListener(() {
       _loadPlaylists();
+    });
+
+    _historyBox.listenable().addListener(() {
+      _loadHistory();
     });
   }
 
@@ -174,6 +180,10 @@ class PlaylistService {
 
   // --- History Management ---
 
+  void _loadHistory() {
+    historyNotifier.value = getFullHistory();
+  }
+
   Future<void> logPlayedTrack(MusicTrack track) async {
     final existingData = _historyBox.get(track.id);
     int playCount = 1;
@@ -188,6 +198,16 @@ class PlaylistService {
       'playCount': playCount,
     });
     debugPrint('🎵 Track "${track.title}" logged to history. Play count: $playCount');
+  }
+
+  Future<void> removeTrackFromHistory(MusicTrack track) async {
+    await _historyBox.delete(track.id);
+    debugPrint('🎵 Track "${track.title}" removed from history (Hive)');
+  }
+
+  Future<void> clearHistory() async {
+    await _historyBox.clear();
+    debugPrint('🎵 History cleared (Hive)');
   }
 
   List<MusicTrack> getKeepListening() {
