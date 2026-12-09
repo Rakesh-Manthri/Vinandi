@@ -299,13 +299,60 @@ class YouTubeService {
     if (sorted.isEmpty) return '';
     
     final quality = getIt<PlaylistService>().thumbnailQualityNotifier.value.toLowerCase();
+    String url;
     if (quality == 'low') {
-      return sorted.last['url'] as String? ?? '';
+      url = sorted.last['url'] as String? ?? '';
     } else if (quality == 'medium') {
-      return sorted[sorted.length ~/ 2]['url'] as String? ?? '';
+      url = sorted[sorted.length ~/ 2]['url'] as String? ?? '';
+    } else {
+      url = sorted.first['url'] as String? ?? '';
     }
-    // High default
-    return sorted.first['url'] as String? ?? '';
+
+    return _upgradeThumbnailUrl(url, quality);
+  }
+
+  String _upgradeThumbnailUrl(String url, String quality) {
+    if (url.isEmpty) return url;
+
+    // Upgrades Google User Content / yt3.ggpht URLs
+    // Matches patterns like =w60-h60, =w120-h120, etc. at the end of the URL
+    final googleRegExp = RegExp(r'=w\d+-h\d+.*$');
+    if (googleRegExp.hasMatch(url)) {
+      String sizeParam;
+      if (quality == 'low') {
+        sizeParam = '=w120-h120';
+      } else if (quality == 'medium') {
+        sizeParam = '=w544-h544';
+      } else {
+        sizeParam = '=w720-h720';
+      }
+      return url.replaceFirst(googleRegExp, sizeParam);
+    }
+
+    // Matches patterns like =s60-c, =s120-c, etc. (GGpht / User Content avatar style)
+    final googleAvatarRegExp = RegExp(r'=s\d+-c.*$');
+    if (googleAvatarRegExp.hasMatch(url)) {
+      String sizeParam;
+      if (quality == 'low') {
+        sizeParam = '=s120-c';
+      } else if (quality == 'medium') {
+        sizeParam = '=s544-c';
+      } else {
+        sizeParam = '=s720-c';
+      }
+      return url.replaceFirst(googleAvatarRegExp, sizeParam);
+    }
+
+    // Fallback: Check if it's a standard YouTube video thumbnail (e.g. hqdefault.jpg)
+    if (url.contains('hqdefault.jpg')) {
+      if (quality == 'high') {
+        return url.replaceAll('hqdefault.jpg', 'maxresdefault.jpg');
+      } else if (quality == 'medium') {
+        return url.replaceAll('hqdefault.jpg', 'mqdefault.jpg');
+      }
+    }
+
+    return url;
   }
 
   String _artistFromSubtitle(String? subtitle) {
@@ -317,5 +364,29 @@ class YouTubeService {
         .where((part) => part.isNotEmpty && part.toLowerCase() != 'album')
         .toList();
     return parts.isNotEmpty ? parts.last : subtitle;
+  }
+
+  /// Fetches autocomplete search suggestions from YouTube Music.
+  Future<List<Map<String, dynamic>>> getSearchSuggestions(String query) async {
+    try {
+      final ytMusic = await _getYTMusic();
+      final suggestions = await ytMusic.getSearchSuggestions(query);
+      return List<Map<String, dynamic>>.from(suggestions);
+    } catch (e) {
+      debugPrint('❌ YouTube Music suggestions lookup failed: $e');
+      return [];
+    }
+  }
+
+  /// Fetches a category chip's feed.
+  Future<Map<String, dynamic>> getCategoryFeed(Map<String, dynamic> endpoint) async {
+    try {
+      final ytMusic = await _getYTMusic();
+      final feed = await ytMusic.browse(body: endpoint);
+      return Map<String, dynamic>.from(feed);
+    } catch (e, st) {
+      debugPrint('❌ YouTube Music browse category failed: $e\n$st');
+      return {'sections': []};
+    }
   }
 }

@@ -6,149 +6,179 @@ import '../services/audio_handler.dart';
 import '../services/playlist_service.dart';
 import '../services/download_service.dart';
 import '../widgets/glass_container.dart';
+import '../theme/neo_shadow.dart';
 
 void showTrackContextMenu(BuildContext context, MusicTrack track) {
   showModalBottomSheet(
     context: context,
     backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withValues(
+      alpha: 0.15,
+    ), // Soft dimming so glass stays visible
+    isScrollControlled: true,
     builder: (context) {
-      return GlassContainer(
-        blur: 20,
-        opacity: Theme.of(context).brightness == Brightness.dark ? 0.25 : 0.15,
-        padding: const EdgeInsets.all(24),
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(28),
-          topRight: Radius.circular(28),
-        ),
-        borderWidth: 1.0,
-        borderColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.15),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Image.network(
-                    track.artUrl,
-                    width: 48,
-                    height: 48,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Container(
-                      width: 48,
-                      height: 48,
-                      color: Colors.grey[900],
-                      child: const Icon(Icons.music_note, color: Colors.white54),
-                    ),
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+
+      return Padding(
+        // Give it small horizontal padding to create a floating glass card look
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        child: GlassContainer(
+          blur: 20,
+          opacity: isDark ? 0.1 : 0.5,
+          shadows: NeoShadow.getLiquidGlassShadow(context),
+          padding: const EdgeInsets.all(24),
+          borderRadius: BorderRadius.circular(
+            32,
+          ), // Completely rounded modern aesthetics
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Pull-down handle indicator modeled explicitly as clear pill button
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        track.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                      ),
-                      Text(
-                        track.artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-                          fontSize: 14,
+              ),
+              const SizedBox(height: 20),
+
+              // Track Info Header
+              Row(
+                children: [
+                  Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.15),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Image.network(
+                        track.artUrl,
+                        width: 56,
+                        height: 56,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) => Container(
+                          width: 56,
+                          height: 56,
+                          color: Colors.grey[900],
+                          child: const Icon(
+                            Icons.music_note,
+                            color: Colors.white54,
+                          ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            ListTile(
-              leading: const Icon(Icons.queue_play_next_rounded),
-              title: const Text('Play Next'),
-              onTap: () {
-                final handler = getIt<AudioHandler>();
-                if (handler is MyAudioHandler) {
-                  // Wait, how do I get the current index? MyAudioHandler has `player.currentIndex`.
-                  final currentIndex = handler.player.currentIndex ?? 0;
-                  handler.insertQueueItem(currentIndex + 1, track.toMediaItem());
-                }
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Will play next')));
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.playlist_add_rounded),
-              title: const Text('Add to Queue'),
-              onTap: () {
-                getIt<AudioHandler>().addQueueItem(track.toMediaItem());
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Added to queue')));
-              },
-            ),
-            const Divider(height: 32),
-            ListTile(
-              leading: Icon(
-                getIt<PlaylistService>().isFavorite(track) ? Icons.favorite : Icons.favorite_border,
-                color: getIt<PlaylistService>().isFavorite(track) ? Colors.redAccent : Theme.of(context).colorScheme.onSurface,
-              ),
-              title: Text(
-                getIt<PlaylistService>().isFavorite(track) ? 'Remove from Favorites' : 'Add to Favorites',
-              ),
-              onTap: () async {
-                final isFav = getIt<PlaylistService>().isFavorite(track);
-                await getIt<PlaylistService>().toggleFavorite(track);
-                if (context.mounted) {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(isFav ? 'Removed from Favorites' : 'Added to Favorites'),
-                      duration: const Duration(seconds: 2),
                     ),
-                  );
-                }
-              },
-            ),
-            ListTile(
-              leading: Icon(Icons.playlist_add_rounded, color: Theme.of(context).colorScheme.onSurface),
-              title: Text('Add to Playlist...', style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
-              onTap: () {
-                Navigator.pop(context);
-                _showAddToPlaylist(context, track);
-              },
-            ),
-            if (track.isYouTube)
-              ListTile(
-                leading: Icon(Icons.download_rounded, color: Theme.of(context).colorScheme.onSurface),
-                title: Text('Download', style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
-                onTap: () async {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Downloading "${track.title}"...')),
-                  );
-                  try {
-                    await getIt<DownloadService>().downloadTrack(track);
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Download Complete')),
-                      );
-                    }
-                  } catch (e) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Download Failed: $e')),
-                      );
-                    }
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          track.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 17,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          track.artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurface.withValues(alpha: 0.6),
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+
+              // Action Items Wrap inside structural micro-layout cards if needed
+              _buildContextTile(
+                context,
+                icon: Icons.queue_play_next_rounded,
+                title: 'Play Next',
+                onTap: () {
+                  final handler = getIt<AudioHandler>();
+                  if (handler is MyAudioHandler) {
+                    final currentIndex = handler.player.currentIndex ?? 0;
+                    handler.insertQueueItem(
+                      currentIndex + 1,
+                      track.toMediaItem(),
+                    );
                   }
+                  Navigator.pop(context);
                 },
               ),
-          ],
+              _buildContextTile(
+                context,
+                icon: Icons.playlist_add_rounded,
+                title: 'Add to Queue',
+                onTap: () {
+                  getIt<AudioHandler>().addQueueItem(track.toMediaItem());
+                  Navigator.pop(context);
+                },
+              ),
+              _buildContextTile(
+                context,
+                icon: getIt<PlaylistService>().isFavorite(track)
+                    ? Icons.favorite
+                    : Icons.favorite_border,
+                title: getIt<PlaylistService>().isFavorite(track)
+                    ? 'Remove from Favorites'
+                    : 'Add to Favorites',
+                iconColor: getIt<PlaylistService>().isFavorite(track)
+                    ? Colors.pinkAccent
+                    : null,
+                onTap: () async {
+                  await getIt<PlaylistService>().toggleFavorite(track);
+                  if (context.mounted) Navigator.pop(context);
+                },
+              ),
+              _buildContextTile(
+                context,
+                icon: Icons.folder_special_outlined,
+                title: 'Add to Playlist...',
+                onTap: () {
+                  Navigator.pop(context);
+                  _showAddToPlaylist(context, track);
+                },
+              ),
+              if (track.isYouTube)
+                _buildContextTile(
+                  context,
+                  icon: Icons.download_done_rounded,
+                  title: 'Download Offline',
+                  onTap: () async {
+                    Navigator.pop(context);
+                    await getIt<DownloadService>().downloadTrack(track);
+                  },
+                ),
+            ],
+          ),
         ),
       );
     },
@@ -157,35 +187,48 @@ void showTrackContextMenu(BuildContext context, MusicTrack track) {
 
 void _showAddToPlaylist(BuildContext context, MusicTrack track) {
   final playlistService = getIt<PlaylistService>();
+
   showModalBottomSheet(
     context: context,
     backgroundColor: Colors.transparent,
     builder: (context) {
-      return GlassContainer(
-        blur: 20,
-        opacity: Theme.of(context).brightness == Brightness.dark ? 0.25 : 0.15,
-        padding: const EdgeInsets.all(24),
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(28),
-          topRight: Radius.circular(28),
-        ),
-        borderWidth: 1.0,
-        borderColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.15),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Add to Playlist',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface,
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        child: GlassContainer(
+          blur: 20,
+          opacity: isDark ? 0.1 : 0.5,
+          shadows: NeoShadow.getLiquidGlassShadow(context),
+          padding: const EdgeInsets.all(24),
+          borderRadius: BorderRadius.circular(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            Flexible(
-              child: ValueListenableBuilder<Map<String, List<MusicTrack>>>(
+              const SizedBox(height: 20),
+              Text(
+                'Add to Playlist',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ValueListenableBuilder<Map<String, List<MusicTrack>>>(
                 valueListenable: playlistService.playlistsNotifier,
                 builder: (context, playlists, child) {
                   final playlistNames = playlists.keys.toList();
@@ -194,52 +237,114 @@ void _showAddToPlaylist(BuildContext context, MusicTrack track) {
                       padding: const EdgeInsets.symmetric(vertical: 24.0),
                       child: Center(
                         child: Text(
-                          'No custom playlists. Create one in the Library tab first!',
+                          'No custom playlists yet.\nCreate one in the Library tab first!',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurface.withValues(alpha: 0.6),
                           ),
                         ),
                       ),
                     );
                   }
-                  return ListView.builder(
-                    shrinkWrap: true,
-                    physics: const BouncingScrollPhysics(),
-                    itemCount: playlistNames.length,
-                    itemBuilder: (context, index) {
-                      final name = playlistNames[index];
-                      return ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          name,
-                          style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
-                        ),
-                        leading: Icon(
-                          Icons.playlist_add_rounded,
-                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-                        ),
-                        onTap: () async {
-                          await playlistService.addTrackToPlaylist(name, track);
-                          if (context.mounted) {
-                            Navigator.pop(context);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Added to playlist "$name"'),
-                                duration: const Duration(seconds: 2),
-                              ),
+                  return ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.of(context).size.height * 0.35,
+                    ),
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      physics: const BouncingScrollPhysics(),
+                      itemCount: playlistNames.length,
+                      itemBuilder: (context, index) {
+                        final name = playlistNames[index];
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            name,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
+                            ),
+                          ),
+                          leading: Icon(
+                            Icons.playlist_add_rounded,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurface.withValues(alpha: 0.7),
+                          ),
+                          onTap: () async {
+                            await playlistService.addTrackToPlaylist(
+                              name,
+                              track,
                             );
-                          }
-                        },
-                      );
-                    },
+                            if (context.mounted) {
+                              Navigator.pop(context);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Added to "$name"'),
+                                  duration: const Duration(seconds: 2),
+                                ),
+                              );
+                            }
+                          },
+                        );
+                      },
+                    ),
                   );
                 },
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     },
+  );
+}
+
+Widget _buildContextTile(
+  BuildContext context, {
+  required IconData icon,
+  required String title,
+  required VoidCallback onTap,
+  Color? iconColor,
+}) {
+  return InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(16),
+    splashColor: Colors.white.withValues(alpha: 0.1),
+    highlightColor: Colors.white.withValues(alpha: 0.05),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12.0, horizontal: 8.0),
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            size: 22,
+            color:
+                iconColor ??
+                Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.8),
+          ),
+          const SizedBox(width: 16),
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurface.withValues(alpha: 0.9),
+            ),
+          ),
+          const Spacer(),
+          Icon(
+            Icons.chevron_right_rounded,
+            size: 16,
+            color: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: 0.3),
+          ),
+        ],
+      ),
+    ),
   );
 }

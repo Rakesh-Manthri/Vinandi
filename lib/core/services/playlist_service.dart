@@ -9,6 +9,7 @@ class PlaylistService {
   late final Box _playlistsBox;
   late final Box _settingsBox;
   late final Box _historyBox;
+  late final Box _searchHistoryBox;
 
   // Reactively notify UI on change
   final ValueNotifier<List<MusicTrack>> favoritesNotifier = ValueNotifier<List<MusicTrack>>([]);
@@ -20,11 +21,20 @@ class PlaylistService {
   final ValueNotifier<String> audioQualityNotifier = ValueNotifier<String>('High');
   final ValueNotifier<String> thumbnailQualityNotifier = ValueNotifier<String>('High');
 
+  // Equalizer & Loudness Settings
+  final ValueNotifier<bool> equalizerEnabledNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> loudnessEnabledNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<double> loudnessGainNotifier = ValueNotifier<double>(0.0);
+  final ValueNotifier<List<double>> equalizerBandsNotifier = ValueNotifier<List<double>>([]);
+  final ValueNotifier<String> equalizerPresetNotifier = ValueNotifier<String>('Regular');
+
+
   Future<void> init() async {
     _favoritesBox = await Hive.openBox('FAVOURITES');
     _playlistsBox = await Hive.openBox('LIBRARY');
     _settingsBox = await Hive.openBox('SETTINGS');
     _historyBox = await Hive.openBox('HISTORY');
+    _searchHistoryBox = await Hive.openBox('SEARCH_HISTORY');
 
     _loadFavorites();
     _loadPlaylists();
@@ -36,6 +46,13 @@ class PlaylistService {
     thumbnailQualityNotifier.value = _normalizeQuality(
       _settingsBox.get('thumbnailQuality', defaultValue: 'High'),
     );
+    equalizerEnabledNotifier.value = _settingsBox.get('equalizerEnabled', defaultValue: false) as bool;
+    loudnessEnabledNotifier.value = _settingsBox.get('loudnessEnabled', defaultValue: false) as bool;
+    loudnessGainNotifier.value = (_settingsBox.get('loudnessGain', defaultValue: 0.0) as num).toDouble();
+    equalizerBandsNotifier.value = List<double>.from(
+      (_settingsBox.get('equalizerBands', defaultValue: <double>[]) as List).map((e) => (e as num).toDouble()),
+    );
+    equalizerPresetNotifier.value = _settingsBox.get('equalizerPreset', defaultValue: 'Regular') as String;
 
     // Listen to Hive events to reactively sync ValueNotifiers
     _favoritesBox.listenable().addListener(() {
@@ -69,6 +86,42 @@ class PlaylistService {
     thumbnailQualityNotifier.value = normalized;
     await _settingsBox.put('thumbnailQuality', normalized);
     debugPrint('🎵 Thumbnail Quality updated to $value');
+  }
+
+  Future<void> setEqualizerEnabled(bool value) async {
+    equalizerEnabledNotifier.value = value;
+    await _settingsBox.put('equalizerEnabled', value);
+  }
+
+  Future<void> setLoudnessEnabled(bool value) async {
+    loudnessEnabledNotifier.value = value;
+    await _settingsBox.put('loudnessEnabled', value);
+  }
+
+  Future<void> setLoudnessGain(double value) async {
+    loudnessGainNotifier.value = value;
+    await _settingsBox.put('loudnessGain', value);
+  }
+
+  Future<void> setEqualizerBands(List<double> bands) async {
+    equalizerBandsNotifier.value = bands;
+    await _settingsBox.put('equalizerBands', bands);
+  }
+
+  Future<void> setEqualizerPreset(String presetName) async {
+    equalizerPresetNotifier.value = presetName;
+    await _settingsBox.put('equalizerPreset', presetName);
+  }
+
+  Future<void> setEqualizerBandGain(int index, double gain) async {
+    final list = List<double>.from(equalizerBandsNotifier.value);
+    while (list.length <= index) {
+      list.add(0.0);
+    }
+    list[index] = gain;
+    equalizerBandsNotifier.value = list;
+    await _settingsBox.put('equalizerBands', list);
+    await setEqualizerPreset('Custom');
   }
 
   String _normalizeQuality(Object? value) {
@@ -261,6 +314,70 @@ class PlaylistService {
       return tracks.take(20).toList();
     } catch (e) {
       debugPrint('Error getting Quick Picks: $e');
+      return [];
+    }
+  }
+
+  // --- Search History Management ---
+
+  List<Map<String, dynamic>> getSearchHistory({String? filter}) {
+    try {
+      final values = _searchHistoryBox.values.cast<String>().toList();
+      final filtered = filter == null || filter.trim().isEmpty
+          ? values
+          : values.where((el) => el.toLowerCase().contains(filter.toLowerCase())).toList();
+      // Reverse to show the most recent first
+      return filtered.reversed
+          .map((el) => {'type': 'TEXT', 'query': el, 'isHistory': true})
+          .toList();
+    } catch (e) {
+      debugPrint('Error getting search history from Hive: $e');
+      return [];
+    }
+  }
+
+  Future<void> addSearchQuery(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return;
+    final lower = trimmed.toLowerCase();
+    await _searchHistoryBox.delete(lower);
+    await _searchHistoryBox.put(lower, trimmed);
+    debugPrint('🎵 Search query logged to history: $trimmed');
+  }
+
+  Future<void> clearSearchHistory() async {
+    await _searchHistoryBox.clear();
+    debugPrint('🎵 Search history cleared');
+  }
+
+  List<MusicTrack> getForgottenFavorites() {
+    try {
+      final items = _historyBox.values.whereType<Map>().toList();
+      if (items.length < 4) return []; // Require some history to construct favorites
+      
+      // Sort by play count descending
+      items.sort((a, b) {
+        final countA = a['playCount'] as int? ?? 0;
+        final countB = b['playCount'] as int? ?? 0;
+        return countB.compareTo(countA);
+      });
+      
+      // Take the top 50% most played tracks
+      final topHalf = items.take((items.length / 2).ceil()).toList();
+      
+      // Sort that subset by lastPlayed timestamp ascending (oldest first)
+      topHalf.sort((a, b) {
+        final timeA = a['lastPlayed'] as int? ?? 0;
+        final timeB = b['lastPlayed'] as int? ?? 0;
+        return timeA.compareTo(timeB);
+      });
+      
+      return topHalf
+          .map((item) => MusicTrack.fromJson(Map<String, dynamic>.from(item['track'] as Map)))
+          .take(20)
+          .toList();
+    } catch (e) {
+      debugPrint('Error getting Forgotten Favorites: $e');
       return [];
     }
   }

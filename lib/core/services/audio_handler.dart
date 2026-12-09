@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
@@ -8,11 +9,10 @@ import 'playlist_service.dart';
 import 'youtube_service.dart';
 
 class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
-  // FIXED: Configure just_audio's native underlying network engine globally
-  final _player = AudioPlayer(
-    userAgent:
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-  );
+  final AndroidLoudnessEnhancer _loudnessEnhancer = AndroidLoudnessEnhancer();
+  AndroidEqualizer? _equalizer;
+  AndroidEqualizerParameters? _equalizerParams;
+  late final AudioPlayer _player;
 
   bool _isResolvingStream = false;
 
@@ -22,7 +22,23 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   final _playlist = ConcatenatingAudioSource(children: []);
 
   MyAudioHandler() {
+    if (Platform.isAndroid) {
+      _equalizer = AndroidEqualizer();
+    }
+    final AudioPipeline pipeline = AudioPipeline(
+      androidAudioEffects: [
+        if (Platform.isAndroid && _equalizer != null) _equalizer!,
+        _loudnessEnhancer,
+      ],
+    );
+    _player = AudioPlayer(
+      audioPipeline: pipeline,
+      userAgent:
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    );
+
     _player.setAudioSource(_playlist);
+    _initAudioEffects();
     
     _player.currentIndexStream.listen((index) {
       if (index != null && index < queue.value.length) {
@@ -222,6 +238,121 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       queueIndex: event.currentIndex,
     );
   }
+
+  Future<void> _initAudioEffects() async {
+    await _loadLoudnessEnhancer();
+    await _loadEqualizer();
+  }
+
+  Future<void> _loadLoudnessEnhancer() async {
+    try {
+      final playlistService = getIt<PlaylistService>();
+      await _loudnessEnhancer.setEnabled(playlistService.loudnessEnabledNotifier.value);
+      await _loudnessEnhancer.setTargetGain(playlistService.loudnessGainNotifier.value);
+    } catch (e) {
+      debugPrint('Error loading loudness enhancer: $e');
+    }
+  }
+
+  Future<void> _loadEqualizer() async {
+    if (!Platform.isAndroid || _equalizer == null) return;
+    try {
+      final playlistService = getIt<PlaylistService>();
+      await _equalizer!.setEnabled(playlistService.equalizerEnabledNotifier.value);
+      _equalizerParams = await _equalizer!.parameters;
+      final storedBands = playlistService.equalizerBandsNotifier.value;
+      if (storedBands.isEmpty) {
+        final initialBands = _equalizerParams!.bands.map((b) => b.gain).toList();
+        await playlistService.setEqualizerBands(initialBands);
+      } else {
+        for (var band in _equalizerParams!.bands) {
+          if (band.index < storedBands.length) {
+            await band.setGain(storedBands[band.index]);
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Error loading equalizer: $e');
+    }
+  }
+
+  Future<void> setLoudnessEnabled(bool enabled) async {
+    await _loudnessEnhancer.setEnabled(enabled);
+    await getIt<PlaylistService>().setLoudnessEnabled(enabled);
+  }
+
+  Future<void> setLoudnessGain(double gain) async {
+    await _loudnessEnhancer.setTargetGain(gain);
+    await getIt<PlaylistService>().setLoudnessGain(gain);
+  }
+
+  Future<void> setEqualizerEnabled(bool enabled) async {
+    await _equalizer?.setEnabled(enabled);
+    await getIt<PlaylistService>().setEqualizerEnabled(enabled);
+  }
+
+  Future<void> setEqualizerBandGain(int bandIndex, double gain) async {
+    await getIt<PlaylistService>().setEqualizerBandGain(bandIndex, gain);
+    if (_equalizer != null) {
+      _equalizerParams = await _equalizer!.parameters;
+      if (bandIndex < _equalizerParams!.bands.length) {
+        await _equalizerParams!.bands[bandIndex].setGain(gain);
+      }
+    }
+  }
+
+  Future<Map<String, dynamic>?> getEqualizerParameters() async {
+    if (!Platform.isAndroid || _equalizer == null) return null;
+    _equalizerParams = await _equalizer!.parameters;
+    return _equalizerParams!.toMap();
+  }
+
+  Future<void> setEqualizerPreset(String presetName) async {
+    await getIt<PlaylistService>().setEqualizerPreset(presetName);
+    if (presetName == 'Custom' || _equalizer == null) return;
+
+    final presetGains = equalizerPresets[presetName];
+    if (presetGains == null) return;
+
+    _equalizerParams = await _equalizer!.parameters;
+    final newBandsGains = List<double>.from(getIt<PlaylistService>().equalizerBandsNotifier.value);
+
+    for (var band in _equalizerParams!.bands) {
+      final freq = band.centerFrequency;
+      final presetIdx = _getPresetIndexForFrequency(freq);
+      final gain = presetGains[presetIdx];
+
+      await band.setGain(gain);
+
+      while (newBandsGains.length <= band.index) {
+        newBandsGains.add(0.0);
+      }
+      newBandsGains[band.index] = gain;
+    }
+
+    await getIt<PlaylistService>().setEqualizerBands(newBandsGains);
+  }
+
+  static int _getPresetIndexForFrequency(double frequency) {
+    if (frequency <= 150) return 0;
+    if (frequency <= 500) return 1;
+    if (frequency <= 2000) return 2;
+    if (frequency <= 8000) return 3;
+    return 4;
+  }
+
+  static const Map<String, List<double>> equalizerPresets = {
+    'Regular': [3.0, 1.0, 0.0, 1.5, 2.5],
+    'Classical': [5.0, 3.0, -2.0, 4.0, 4.0],
+    'Dance': [6.0, 0.0, 2.0, 4.0, 1.0],
+    'Flat': [0.0, 0.0, 0.0, 0.0, 0.0],
+    'Folk': [3.0, 0.0, 0.0, 2.0, -1.0],
+    'Heavy Metal': [4.0, 1.0, 9.0, 3.0, 0.0],
+    'Hip-Hop': [5.0, 3.0, 0.0, 1.0, 3.0],
+    'Jazz': [4.0, 2.0, -2.0, 2.0, 5.0],
+    'Pop': [-1.0, 2.0, 5.0, 1.0, -2.0],
+    'Rock': [5.0, 3.0, -1.0, 3.0, 5.0],
+  };
 }
 
 /// Helper extension to map MediaItem back to MusicTrack
@@ -262,5 +393,23 @@ Uri? _safeParseUriGlobal(String raw) {
     return Uri.parse(raw);
   } catch (_) {
     return null;
+  }
+}
+
+extension on AndroidEqualizerParameters {
+  Map<String, dynamic> toMap() {
+    return {
+      'maxDecibels': maxDecibels,
+      'minDecibels': minDecibels,
+      'bands': bands
+          .map(
+            (e) => {
+              'centerFrequency': e.centerFrequency,
+              'gain': e.gain,
+              'index': e.index,
+            },
+          )
+          .toList(),
+    };
   }
 }

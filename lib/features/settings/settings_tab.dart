@@ -3,6 +3,7 @@ import '../../core/widgets/glass_container.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/di/service_locator.dart';
 import '../../core/services/playlist_service.dart';
+import 'equalizer_screen.dart';
 
 class SettingsTab extends StatefulWidget {
   const SettingsTab({super.key});
@@ -12,7 +13,6 @@ class SettingsTab extends StatefulWidget {
 }
 
 class _SettingsTabState extends State<SettingsTab> {
-  bool _eqEnabled = false;
   double _gradSpeed = 1.0;
 
   @override
@@ -73,11 +73,17 @@ class _SettingsTabState extends State<SettingsTab> {
                 const SizedBox(height: 24),
                 _buildHeader('Audio Settings', subTextColor),
                 const SizedBox(height: 12),
-                _buildSwitchSetting(
+                _buildClickableSetting(
                   title: 'Equalizer Support',
                   subtitle: 'Enable custom frequencies and gains',
-                  value: _eqEnabled,
-                  onChanged: (val) => setState(() => _eqEnabled = val),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const EqualizerScreen(),
+                      ),
+                    );
+                  },
                   icon: Icons.equalizer_rounded,
                   textColor: textColor,
                   subTextColor: mutedTextColor,
@@ -226,6 +232,58 @@ class _SettingsTabState extends State<SettingsTab> {
             onChanged: onChanged,
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildClickableSetting({
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    required IconData icon,
+    required Color textColor,
+    required Color subTextColor,
+    required Color iconColor,
+    required bool isDark,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: GlassContainer(
+        blur: 15,
+        opacity: isDark ? 0.08 : 0.05,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        borderRadius: BorderRadius.circular(20),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: textColor.withValues(alpha: 0.05),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: iconColor, size: 22),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(color: textColor, fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: TextStyle(color: subTextColor, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.arrow_forward_ios_rounded, color: iconColor, size: 16),
+          ],
+        ),
       ),
     );
   }

@@ -7,7 +7,6 @@ import '../../core/theme/neo_shadow.dart';
 import '../../core/di/service_locator.dart';
 import '../../core/services/youtube_service.dart';
 import '../../core/services/playlist_service.dart';
-import '../playlists/playlist_detail_screen.dart';
 import '../history/history_screen.dart';
 
 class HomeTab extends StatefulWidget {
@@ -41,13 +40,15 @@ class _HomeTabState extends State<HomeTab> {
   List<MusicTrack> _latestReleases = [];
   List<MusicTrack> _popularSongs = [];
   List<MusicAlbum> _popularAlbums = [];
+  List<MusicTrack> _forgottenFavorites = [];
+  List<MusicTrack> _similarRecommendations = [];
 
-  List<dynamic> _chips = [];
   List<Map<String, dynamic>> _dynamicSections = [];
   bool _isLoadingHighlights = true;
   bool _isLoadingFeed = true;
   String? _highlightsError;
   String? _feedError;
+  PageController? _quickPicksController;
 
   @override
   void initState() {
@@ -59,6 +60,7 @@ class _HomeTabState extends State<HomeTab> {
   @override
   void dispose() {
     _playlistService.historyNotifier.removeListener(_onHistoryChanged);
+    _quickPicksController?.dispose();
     super.dispose();
   }
 
@@ -67,12 +69,15 @@ class _HomeTabState extends State<HomeTab> {
     setState(() {
       _keepListening = _playlistService.getKeepListening();
       _quickPicks = _playlistService.getQuickPicks();
+      _forgottenFavorites = _playlistService.getForgottenFavorites();
     });
   }
 
   Future<void> _loadHomepageData() async {
     if (!mounted) return;
     setState(() {
+      _quickPicksController?.dispose();
+      _quickPicksController = null;
       _isLoadingHighlights = true;
       _isLoadingFeed = true;
       _highlightsError = null;
@@ -81,10 +86,12 @@ class _HomeTabState extends State<HomeTab> {
 
     final historyKeepListening = _playlistService.getKeepListening();
     final historyQuickPicks = _playlistService.getQuickPicks();
+    final historyForgottenFavorites = _playlistService.getForgottenFavorites();
 
     setState(() {
       _keepListening = historyKeepListening;
       _quickPicks = historyQuickPicks;
+      _forgottenFavorites = historyForgottenFavorites;
     });
 
     try {
@@ -111,10 +118,23 @@ class _HomeTabState extends State<HomeTab> {
     }
 
     try {
+      if (historyQuickPicks.isNotEmpty) {
+        final seedSong = historyQuickPicks.first;
+        final recs = await _youtubeService.getRecommendations(seedSong.id);
+        if (mounted) {
+          setState(() {
+            _similarRecommendations = recs.take(15).toList();
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint('Error loading similar recommendations: $e');
+    }
+
+    try {
       final feed = await _youtubeService.getHomeFeed();
       if (mounted) {
         setState(() {
-          _chips = feed['chips'] as List<dynamic>? ?? [];
           final rawSections = feed['sections'] as List<dynamic>? ?? [];
           _dynamicSections = rawSections
               .whereType<Map>()
@@ -132,6 +152,8 @@ class _HomeTabState extends State<HomeTab> {
       }
     }
   }
+
+
 
   String _getGreeting() {
     final hour = DateTime.now().hour;
@@ -273,6 +295,12 @@ class _HomeTabState extends State<HomeTab> {
               ),
               const SizedBox(height: 8),
 
+              // Quick Picks Hero Carousel
+              _buildQuickPicksCarousel(),
+
+              // Speed Dial Section
+              _buildSpeedDialSection(),
+
               _buildTrackSection(
                 title: 'Latest Releases',
                 tracks: _latestReleases,
@@ -294,20 +322,29 @@ class _HomeTabState extends State<HomeTab> {
                 error: _highlightsError,
               ),
 
-              // Quick Picks (only if history exists)
-              if (_quickPicks.isNotEmpty)
-                _buildTrackSection(
-                  title: 'Quick Picks',
-                  tracks: _quickPicks,
-                  isLoading: false,
-                  error: null,
-                ),
-
               // Keep Listening (only if history exists)
               if (_keepListening.isNotEmpty)
                 _buildTrackSection(
                   title: 'Keep Listening',
                   tracks: _keepListening,
+                  isLoading: false,
+                  error: null,
+                ),
+
+              // Forgotten Favorites (only if history exists)
+              if (_forgottenFavorites.isNotEmpty)
+                _buildTrackSection(
+                  title: 'Forgotten Favorites',
+                  tracks: _forgottenFavorites,
+                  isLoading: false,
+                  error: null,
+                ),
+
+              // Similar Recommendations
+              if (_similarRecommendations.isNotEmpty)
+                _buildTrackSection(
+                  title: 'Similar Recommendations',
+                  tracks: _similarRecommendations,
                   isLoading: false,
                   error: null,
                 ),
@@ -910,6 +947,280 @@ class _HomeTabState extends State<HomeTab> {
           ],
         ),
       ),
+    );
+  }
+
+
+
+  Widget _buildQuickPicksCarousel() {
+    if (_quickPicks.isEmpty) return const SizedBox.shrink();
+    _quickPicksController ??= PageController(
+      viewportFraction: 0.75,
+      initialPage: _quickPicks.length ~/ 2,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 32),
+        Text(
+          'Quick Picks',
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 16),
+        SizedBox(
+          height: 220,
+          child: PageView.builder(
+            controller: _quickPicksController!,
+            physics: const BouncingScrollPhysics(),
+            itemCount: _quickPicks.length,
+            itemBuilder: (context, index) {
+              final track = _quickPicks[index];
+              final isCurrent = widget.currentTrack?.id == track.id;
+              return Container(
+                margin: const EdgeInsets.symmetric(horizontal: 8),
+                child: GestureDetector(
+                  onTap: () => widget.onPlayTrack(track),
+                  onLongPress: () => showTrackContextMenu(context, track),
+                  child: GlassContainer(
+                    blur: 15,
+                    opacity: isCurrent ? 0.22 : 0.12,
+                    padding: const EdgeInsets.all(12),
+                    borderRadius: BorderRadius.circular(24),
+                    borderColor: isCurrent ? VinandiTheme.gold : Colors.white10,
+                    borderWidth: isCurrent ? 1.5 : 1.0,
+                    child: Stack(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: Image.network(
+                            track.artUrl,
+                            width: double.infinity,
+                            height: double.infinity,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) => Container(
+                              color: VinandiTheme.deepTeal,
+                              child: const Center(
+                                child: Icon(Icons.music_note, color: VinandiTheme.gold, size: 48),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            gradient: const LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Colors.transparent, Colors.black87],
+                            ),
+                          ),
+                        ),
+                        if (isCurrent)
+                          Positioned(
+                            top: 12,
+                            right: 12,
+                            child: Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: VinandiTheme.gold.withValues(alpha: 0.9),
+                              ),
+                              child: const Icon(Icons.volume_up, color: Colors.black, size: 16),
+                            ),
+                          ),
+                        Positioned(
+                          bottom: 16,
+                          left: 16,
+                          right: 16,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                track.title,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                track.artist,
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.7),
+                                  fontSize: 13,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSpeedDialSection() {
+    if (_quickPicks.isEmpty) return const SizedBox.shrink();
+    final speedDialList = _quickPicks.take(11).toList();
+    final totalItems = speedDialList.length + 1;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 32),
+        Text(
+          'Speed Dial',
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 16),
+        SizedBox(
+          height: 260,
+          child: GridView.builder(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 0.62,
+            ),
+            itemCount: totalItems,
+            itemBuilder: (context, index) {
+              if (index == speedDialList.length) {
+                return GestureDetector(
+                  onTap: () {
+                    if (speedDialList.isNotEmpty) {
+                      final randomSong = speedDialList[
+                        (DateTime.now().millisecondsSinceEpoch) % speedDialList.length
+                      ];
+                      widget.onPlayTrack(randomSong);
+                    }
+                  },
+                  child: GlassContainer(
+                    blur: 15,
+                    opacity: 0.15,
+                    padding: const EdgeInsets.all(8),
+                    borderRadius: BorderRadius.circular(16),
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.casino_outlined,
+                            color: VinandiTheme.gold,
+                            size: 24,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Random Play',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: VinandiTheme.gold,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }
+
+              final track = speedDialList[index];
+              final isCurrent = widget.currentTrack?.id == track.id;
+              return GestureDetector(
+                onTap: () => widget.onPlayTrack(track),
+                onLongPress: () => showTrackContextMenu(context, track),
+                child: GlassContainer(
+                  blur: 15,
+                  opacity: isCurrent ? 0.22 : 0.08,
+                  padding: const EdgeInsets.all(8),
+                  borderRadius: BorderRadius.circular(16),
+                  borderColor: isCurrent ? VinandiTheme.gold : Colors.white10,
+                  borderWidth: isCurrent ? 1.5 : 1.0,
+                  child: Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.network(
+                          track.artUrl,
+                          width: 48,
+                          height: 48,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) => Container(
+                            width: 48,
+                            height: 48,
+                            color: Colors.grey[900],
+                            child: const Icon(Icons.music_note, color: Colors.white54, size: 24),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              track.title,
+                              style: TextStyle(
+                                color: isCurrent ? VinandiTheme.gold : Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              track.artist,
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 10,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (isCurrent)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: Icon(
+                            Icons.volume_up,
+                            color: VinandiTheme.gold,
+                            size: 14,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
