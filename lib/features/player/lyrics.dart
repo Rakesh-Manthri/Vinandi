@@ -43,15 +43,17 @@ Future<List<Cue>> lyricsFor(MusicTrack track, Duration? duration) async {
   }
   final cache = await Hive.openBox<String>('LYRICS');
   final key = base64Url.encode(utf8.encode(track.id));
-  if (key.length <= 255 && cache.containsKey(key))
+  if (key.length <= 255 && cache.containsKey(key)) {
     return parseLyrics(cache.get(key)!);
+  }
   if (duration == null && track.isYouTube) {
     try {
       final data = await providerFor(
         track.provider,
       ).metadata(track).timeout(const Duration(seconds: 4));
-      if (data.durationMs != null)
+      if (data.durationMs != null) {
         duration = Duration(milliseconds: data.durationMs!);
+      }
     } catch (_) {
       /* Retry by artist and title when duration is unavailable. */
     }
@@ -75,8 +77,9 @@ Future<List<Cue>> lyricsFor(MusicTrack track, Duration? duration) async {
     if (duration != null &&
         duration.inSeconds > 0 &&
         entry['duration'] is num &&
-        (duration.inSeconds - entry['duration']).abs() > 5)
+        (duration.inSeconds - entry['duration']).abs() > 5) {
       continue;
+    }
     final synced = entry['syncedLyrics'] as String?;
     if (synced != null && synced.isNotEmpty) {
       raw = synced;
@@ -111,15 +114,16 @@ class _LyricsState extends State<Lyrics> {
   Widget build(BuildContext context) => FutureBuilder<List<Cue>>(
     future: lines,
     builder: (context, s) {
-      if (s.hasError)
+      if (s.hasError) {
         return const Center(
           child: Text('Lyrics unavailable offline or service unreachable'),
         );
+      }
       if (!s.hasData) return const Center(child: CircularProgressIndicator());
       final cues = s.data!;
       if (cues.isEmpty) return const Center(child: Text('No lyrics found'));
       return StreamBuilder<Duration>(
-        stream: widget.handler.player.positionStream,
+        stream: widget.handler.positions,
         builder: (context, pos) {
           final now = pos.data ?? Duration.zero;
           final next = cues.lastIndexWhere(
@@ -128,7 +132,7 @@ class _LyricsState extends State<Lyrics> {
           if (active != next) {
             active = next;
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (scroll.hasClients)
+              if (scroll.hasClients) {
                 scroll.animateTo(
                   (active * 76.0 - 76).clamp(
                     0,
@@ -137,6 +141,7 @@ class _LyricsState extends State<Lyrics> {
                   duration: const Duration(milliseconds: 250),
                   curve: Curves.easeOut,
                 );
+              }
             });
           }
           return ListView.builder(

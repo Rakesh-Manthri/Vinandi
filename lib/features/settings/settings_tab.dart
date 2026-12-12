@@ -10,6 +10,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/di/service_locator.dart';
 import '../../core/services/playlist_service.dart';
 import 'equalizer_screen.dart';
+import 'listening_screen.dart';
 
 class SettingsTab extends StatefulWidget {
   const SettingsTab({super.key});
@@ -26,10 +27,11 @@ class _SettingsTabState extends State<SettingsTab> {
     } catch (e) {
       result = 'Could not complete the action. Check the file or connection.';
     }
-    if (mounted && result != null)
+    if (mounted && result != null) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(result)));
+    }
   }
 
   Future<String?> _updates() async {
@@ -199,8 +201,9 @@ class _SettingsTabState extends State<SettingsTab> {
                       value: audioQuality,
                       options: PlaylistService.qualityOptions,
                       onChanged: (val) {
-                        if (val != null)
+                        if (val != null) {
                           getIt<PlaylistService>().setAudioQuality(val);
+                        }
                       },
                       icon: Icons.high_quality_rounded,
                       textColor: textColor,
@@ -221,8 +224,9 @@ class _SettingsTabState extends State<SettingsTab> {
                       value: thumbnailQuality,
                       options: PlaylistService.qualityOptions,
                       onChanged: (val) {
-                        if (val != null)
+                        if (val != null) {
                           getIt<PlaylistService>().setThumbnailQuality(val);
+                        }
                       },
                       icon: Icons.image_rounded,
                       textColor: textColor,
@@ -253,6 +257,13 @@ class _SettingsTabState extends State<SettingsTab> {
                 const SizedBox(height: 24),
                 _buildHeader('Library & updates', subTextColor),
                 ListTile(
+                  title: const Text('Listening stats & ListenBrainz'),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const ListeningScreen()),
+                  ),
+                ),
+                ListTile(
                   title: const Text('Back up library'),
                   onTap: () => _run(() => LibraryBackup.transfer()),
                 ),
@@ -276,8 +287,9 @@ class _SettingsTabState extends State<SettingsTab> {
                         ],
                       ),
                     );
-                    if (name != null)
-                      _run(() => LibraryBackup.transfer(playlist: name));
+                    if (name != null) {
+                      await _run(() => LibraryBackup.transfer(playlist: name));
+                    }
                   },
                 ),
                 ListTile(

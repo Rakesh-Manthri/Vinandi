@@ -10,8 +10,14 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        CastBridge(applicationContext).handle(MethodChannel(engine.dartExecutor.binaryMessenger, "vinandi/cast"))
         MethodChannel(engine.dartExecutor.binaryMessenger, "vinandi/library").setMethodCallHandler { call, result ->
             when (call.method) {
+                "widget" -> {
+                    PlayerWidget.refresh(applicationContext, call.argument<String>("title") ?: "Vinandi",
+                        call.argument<String>("artist") ?: "", call.argument<Boolean>("playing") == true)
+                    result.success(null)
+                }
                 "sdk" -> result.success(Build.VERSION.SDK_INT)
                 "songs" -> Thread {
                     try {

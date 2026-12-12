@@ -11,7 +11,7 @@ import 'package:vinandi/core/models/track.dart';
 
 class MockPlaylistService extends PlaylistService {
   @override
-  Future<void> logPlayedTrack(MusicTrack track)async{}
+  Future<void> logPlayedTrack(MusicTrack track) async {}
   @override
   Future<void> init() async {}
 
@@ -20,6 +20,8 @@ class MockPlaylistService extends PlaylistService {
 
   @override
   List<MusicTrack> getQuickPicks() => [];
+  @override
+  List<MusicTrack> getForgottenFavorites() => [];
 
   @override
   List<MusicTrack> getFullHistory() => [];
@@ -66,14 +68,22 @@ void main() {
       final channel = MethodChannel(channelName);
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (methodCall) async {
-            if(methodCall.method=='setActive')return true;
+            if (methodCall.method == 'setActive') return true;
             if (methodCall.method == 'init') {
               final id = methodCall.arguments['id'] as String?;
               if (id != null) {
-                final messenger=TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-                final events='com.ryanheise.just_audio.events.$id';
-                for(final name in [events,'com.ryanheise.just_audio.data.$id']){
-                  messenger.setMockMethodCallHandler(MethodChannel(name),(call)async=>null);
+                final messenger = TestDefaultBinaryMessengerBinding
+                    .instance
+                    .defaultBinaryMessenger;
+                final events = 'com.ryanheise.just_audio.events.$id';
+                for (final name in [
+                  events,
+                  'com.ryanheise.just_audio.data.$id',
+                ]) {
+                  messenger.setMockMethodCallHandler(
+                    MethodChannel(name),
+                    (call) async => null,
+                  );
                 }
                 final playerChannel = MethodChannel(
                   'com.ryanheise.just_audio.methods.$id',
@@ -84,12 +94,20 @@ void main() {
                     .setMockMethodCallHandler(playerChannel, (
                       playerCall,
                     ) async {
-                      if(playerCall.method=='load'){
-                        await messenger.handlePlatformMessage(events,const StandardMethodCodec().encodeSuccessEnvelope({
-                          'processingState':3,'updatePosition':0,'updateTime':DateTime.now().millisecondsSinceEpoch,
-                          'bufferedPosition':0,'duration':30000000,'currentIndex':0,
-                        }),null);
-                        return {'duration':30000000};
+                      if (playerCall.method == 'load') {
+                        await messenger.handlePlatformMessage(
+                          events,
+                          const StandardMethodCodec().encodeSuccessEnvelope({
+                            'processingState': 3,
+                            'updatePosition': 0,
+                            'updateTime': DateTime.now().millisecondsSinceEpoch,
+                            'bufferedPosition': 0,
+                            'duration': 30000000,
+                            'currentIndex': 0,
+                          }),
+                          null,
+                        );
+                        return {'duration': 30000000};
                       }
                       return {};
                     });
@@ -135,6 +153,30 @@ void main() {
       expect(handler.queue.value.map((item) => item.extras!['entry']), initial);
       await handler.clearUpcoming();
       expect(handler.queue.value, hasLength(1));
+      await handler.player.dispose();
+    },
+  );
+
+  test(
+    'Android Auto browses a named playlist and resolves selected tracks',
+    () async {
+      final library = getIt<PlaylistService>();
+      final handler = getIt<AudioHandler>() as MyAudioHandler;
+      const song = MusicTrack(
+        id: 'a/b',
+        title: 'Example',
+        artist: 'Artist',
+        url: '/a.mp3',
+        artUrl: '',
+      );
+      library.playlistsNotifier.value = {
+        'Mix / 1': [song],
+      };
+      final playlist = (await handler.getChildren('playlists')).single;
+      expect(playlist.playable, isFalse);
+      final track = (await handler.getChildren(playlist.id)).single;
+      await handler.playFromMediaId(track.id);
+      expect(handler.mediaItem.value?.id, song.id);
       await handler.player.dispose();
     },
   );

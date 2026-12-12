@@ -104,7 +104,7 @@ class _DeviceLibraryState extends State<DeviceLibrary> {
           child: FutureBuilder<List<MusicTrack>>(
             future: songs,
             builder: (context, s) {
-              if (s.hasError)
+              if (s.hasError) {
                 return Center(
                   child: Text(
                     s.error is FormatException
@@ -112,13 +112,16 @@ class _DeviceLibraryState extends State<DeviceLibrary> {
                         : 'Could not scan music. Refresh to retry.',
                   ),
                 );
-              if (!s.hasData)
+              }
+              if (!s.hasData) {
                 return const Center(child: CircularProgressIndicator());
+              }
               final tracks = s.data!;
-              if (tracks.isEmpty)
+              if (tracks.isEmpty) {
                 return const Center(
                   child: Text('Import audio from Home to get started.'),
                 );
+              }
               if (group == 'Songs') return list(tracks);
               final groups = <String, List<MusicTrack>>{};
               for (final t in tracks) {

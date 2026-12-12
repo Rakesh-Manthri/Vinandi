@@ -42,7 +42,7 @@ class _CatalogState extends State<Catalog> {
     body: FutureBuilder<Map<String, dynamic>>(
       future: page,
       builder: (context, state) {
-        if (state.hasError)
+        if (state.hasError) {
           return Center(
             child: TextButton(
               onPressed: () =>
@@ -50,14 +50,17 @@ class _CatalogState extends State<Catalog> {
               child: const Text('Catalog unavailable · Retry'),
             ),
           );
-        if (!state.hasData)
+        }
+        if (!state.hasData) {
           return const Center(child: CircularProgressIndicator());
+        }
         final sections = state.data!['sections'] as List? ?? [];
         final tracks = service.tracksFromMusicSections(sections);
         final albums = service.collections(sections);
         final categories = state.data!['categories'] as List? ?? [];
-        if (tracks.isEmpty && albums.isEmpty && categories.isEmpty)
+        if (tracks.isEmpty && albums.isEmpty && categories.isEmpty) {
           return const Center(child: Text('No results for this selection'));
+        }
         return ListView(
           children: [
             if (tracks.isNotEmpty)

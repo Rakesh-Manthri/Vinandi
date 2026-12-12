@@ -368,6 +368,8 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
                   ),
                 ],
               ),
+              if (_eqEnabled && _eqParams == null && !_loadingParams)
+                TextButton(onPressed:_loadInitialState,child:const Text('Start playback and tap to load audio bands')),
               if (_eqEnabled && _eqParams != null) ...[
                 const SizedBox(height: 20),
                 _buildPresetButton(context, textColor, subTextColor, isDark),

@@ -376,13 +376,14 @@ class _HomeTabState extends State<HomeTab> {
                   section,
                 ]);
                 final pages = _youtubeService.collections([section]);
-                if (playableTracks.isEmpty && pages.isNotEmpty)
+                if (playableTracks.isEmpty && pages.isNotEmpty) {
                   return _buildAlbumSection(
                     title: section['title'] ?? 'Explore',
                     albums: pages,
                     isLoading: false,
                     error: null,
                   );
+                }
                 if (playableTracks.isEmpty) return const SizedBox.shrink();
 
                 return _buildTrackSection(
@@ -629,8 +630,9 @@ class _HomeTabState extends State<HomeTab> {
                                     },
                                     loadingBuilder:
                                         (context, child, loadingProgress) {
-                                          if (loadingProgress == null)
+                                          if (loadingProgress == null) {
                                             return child;
+                                          }
                                           return Container(
                                             color: Theme.of(context)
                                                 .colorScheme

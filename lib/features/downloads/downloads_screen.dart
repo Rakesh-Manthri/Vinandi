@@ -229,12 +229,13 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                           await _downloadService.importFiles();
                           if (mounted) await _loadDownloads();
                         } catch (e) {
-                          if (context.mounted)
+                          if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
                                 content: Text('Could not import audio'),
                               ),
                             );
+                          }
                         }
                       },
                     ),

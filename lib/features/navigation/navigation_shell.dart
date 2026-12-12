@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:audio_service/audio_service.dart';
@@ -31,6 +32,7 @@ class NavigationShell extends StatefulWidget {
 
 class _NavigationShellState extends State<NavigationShell> {
   final _audioHandler = getIt<AudioHandler>() as MyAudioHandler;
+  late final StreamSubscription<MediaItem?> _mediaUpdates;
   MusicTrack? _currentTrack;
   int _currentIndex = 0;
 
@@ -38,13 +40,15 @@ class _NavigationShellState extends State<NavigationShell> {
   void initState() {
     super.initState();
     // Listen to background service track updates to sync UI metadata
-    _audioHandler.mediaItem.listen((item) {
-      if (mounted) {
-        setState(() {
-          _currentTrack = item?.toMusicTrack();
+    _mediaUpdates = _audioHandler.mediaItem
+        .distinct((a, b) => identical(a, b))
+        .listen((item) {
+          if (mounted) {
+            setState(() {
+              _currentTrack = item?.toMusicTrack();
+            });
+          }
         });
-      }
-    });
     _audioHandler.failure.addListener(_showFailure);
     _initAudio();
   }
@@ -133,7 +137,7 @@ class _NavigationShellState extends State<NavigationShell> {
 
   Stream<PositionData> get _positionDataStream =>
       Rx.combineLatest3<Duration, Duration, Duration?, PositionData>(
-        _audioHandler.player.positionStream,
+        _audioHandler.positions,
         _audioHandler.player.bufferedPositionStream,
         _audioHandler.player.durationStream,
         (position, bufferedPosition, duration) =>
@@ -142,6 +146,7 @@ class _NavigationShellState extends State<NavigationShell> {
 
   @override
   void dispose() {
+    _mediaUpdates.cancel();
     _audioHandler.failure.removeListener(_showFailure);
     super.dispose();
   }

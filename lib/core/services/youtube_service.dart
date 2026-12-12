@@ -9,7 +9,8 @@ import 'package:yt_music/ytmusic.dart';
 
 class YouTubeStreamResult {
   final String url;
-  const YouTubeStreamResult({required this.url});
+  final String mime;
+  const YouTubeStreamResult({required this.url, required this.mime});
 }
 
 class MusicAlbum {
@@ -70,7 +71,10 @@ class YouTubeService {
       }
 
       final url = chosen.url.toString();
-      return YouTubeStreamResult(url: url);
+      return YouTubeStreamResult(
+        url: url,
+        mime: chosen.codec.mimeType.split(";").first,
+      );
     } catch (e) {
       debugPrint('❌ YouTube Engine lookup failed for $videoId: $e');
       // FALLBACK WORKAROUND: If Android client fails, clear cache and try TV client profile
@@ -80,7 +84,10 @@ class YouTubeService {
           ytClients: [YoutubeApiClient.tv],
         );
         final chosenFallback = fallbackManifest.audioOnly.withHighestBitrate();
-        return YouTubeStreamResult(url: chosenFallback.url.toString());
+        return YouTubeStreamResult(
+          url: chosenFallback.url.toString(),
+          mime: chosenFallback.codec.mimeType.split(";").first,
+        );
       } catch (fallbackError) {
         debugPrint('❌ Critical Fallback also failed: $fallbackError');
         rethrow;
@@ -105,8 +112,9 @@ class YouTubeService {
       for (final row in (section['contents'] as List? ?? []).whereType<Map>()) {
         final endpoint = row['endpoint'];
         final id = endpoint is Map ? endpoint['browseId'] : null;
-        if (id is! String || row['title'] == null || row['videoId'] != null)
+        if (id is! String || row['title'] == null || row['videoId'] != null) {
           continue;
+        }
         results.add(
           MusicAlbum(
             id: id,
@@ -142,8 +150,9 @@ class YouTubeService {
 
   Future<Map<String, dynamic>> openPage(Map<String, dynamic> endpoint) async {
     final music = await _getYTMusic();
-    if (endpoint['browseId'] != 'FEmusic_moods_and_genres')
+    if (endpoint['browseId'] != 'FEmusic_moods_and_genres') {
       return music.browse(body: endpoint);
+    }
     final raw = await music.sendRequest('browse', endpoint);
     final categories = <Map<String, dynamic>>[];
     void collect(dynamic part) {
@@ -156,11 +165,12 @@ class YouTubeService {
           final target =
               button['clickCommand']?['browseEndpoint'] ??
               button['navigationEndpoint']?['browseEndpoint'];
-          if (target != null)
+          if (target != null) {
             categories.add({
               'title': button['buttonText']['runs'][0]['text'],
               'endpoint': target,
             });
+          }
         } else {
           part.values.forEach(collect);
         }
@@ -302,8 +312,9 @@ class YouTubeService {
   Future<YTMusic> _getYTMusic() async {
     if (_ytConfig == null) {
       _ytConfig = await YTClient.getConfig();
-      if (_ytConfig == null)
+      if (_ytConfig == null) {
         throw Exception("Failed to get YouTube Music config");
+      }
     }
     return YTMusic(config: _ytConfig!);
   }

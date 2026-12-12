@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:audio_service/audio_service.dart';
+import '../../../core/services/audio_handler.dart';
 import '../../../core/di/service_locator.dart';
 import 'package:just_audio/just_audio.dart';
 import '../../../core/widgets/glass_container.dart';
@@ -38,7 +39,10 @@ class MiniPlayer extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
                 child: Row(
                   children: [
                     // Album art thumbnail
@@ -49,12 +53,15 @@ class MiniPlayer extends StatelessWidget {
                         width: 44,
                         height: 44,
                         fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) =>
-                            Container(
+                        errorBuilder: (context, error, stackTrace) => Container(
                           width: 44,
                           height: 44,
                           color: Colors.grey[900],
-                          child: const Icon(Icons.music_note, color: Colors.white54, size: 20),
+                          child: const Icon(
+                            Icons.music_note,
+                            color: Colors.white54,
+                            size: 20,
+                          ),
                         ),
                       ),
                     ),
@@ -90,7 +97,7 @@ class MiniPlayer extends StatelessWidget {
                     const SizedBox(width: 8),
                     // Action controls
                     StreamBuilder<PlayerState>(
-                      stream: player.playerStateStream,
+                      stream: (getIt<AudioHandler>() as MyAudioHandler).states,
                       builder: (context, snapshot) {
                         final playerState = snapshot.data;
                         final playing = playerState?.playing;
@@ -101,13 +108,18 @@ class MiniPlayer extends StatelessWidget {
                           return const SizedBox(
                             width: 28,
                             height: 28,
-                            child: CircularProgressIndicator(color: VinandiTheme.gold, strokeWidth: 2),
+                            child: CircularProgressIndicator(
+                              color: VinandiTheme.gold,
+                              strokeWidth: 2,
+                            ),
                           );
                         }
 
                         return IconButton(
                           icon: Icon(
-                            playing == true ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                            playing == true
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
                             color: Colors.white,
                           ),
                           iconSize: 28,
@@ -122,10 +134,13 @@ class MiniPlayer extends StatelessWidget {
                       },
                     ),
                     IconButton(
-                      icon: const Icon(Icons.skip_next_rounded, color: Colors.white70),
+                      icon: const Icon(
+                        Icons.skip_next_rounded,
+                        color: Colors.white70,
+                      ),
                       iconSize: 28,
                       onPressed: () {
-                        // Standard action placeholder
+                        getIt<AudioHandler>().skipToNext();
                       },
                     ),
                   ],
@@ -138,12 +153,13 @@ class MiniPlayer extends StatelessWidget {
                   final positionData = snapshot.data;
                   final position = positionData?.position ?? Duration.zero;
                   final duration = positionData?.duration ?? Duration.zero;
-                  
+
                   double progress = 0.0;
                   if (duration.inMilliseconds > 0) {
-                    progress = position.inMilliseconds / duration.inMilliseconds;
+                    progress =
+                        position.inMilliseconds / duration.inMilliseconds;
                   }
-                  
+
                   return Container(
                     height: 2.5,
                     width: double.infinity,

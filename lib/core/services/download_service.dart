@@ -34,8 +34,9 @@ class DownloadService extends ChangeNotifier {
     if (selection == null) return;
     final dir = await _directory();
     for (final f in selection.files) {
-      if (f.path == null || f.name.contains('/') || f.name.contains('\\'))
+      if (f.path == null || f.name.contains('/') || f.name.contains('\\')) {
         continue;
+      }
       final target = File('${dir.path}/${f.name}');
       if (await target.exists()) continue;
       final temp = await File(f.path!).copy('${target.path}.part');
@@ -88,8 +89,9 @@ class DownloadService extends ChangeNotifier {
       try {
         await sink.addStream(
           yt.videos.streams.get(stream, 0, total).map((chunk) {
-            if (_cancelled.contains(id))
+            if (_cancelled.contains(id)) {
               throw const FileSystemException('Cancelled');
+            }
             count += chunk.length;
             if (total > 0) {
               progress[id] = (count / total).clamp(0, 1);
@@ -103,8 +105,9 @@ class DownloadService extends ChangeNotifier {
         await sink.close();
       }
       if (_cancelled.contains(id)) return;
-      if (count == 0 || total > 0 && count != total)
+      if (count == 0 || total > 0 && count != total) {
         throw const FileSystemException('Incomplete file');
+      }
       await temp.rename(path);
       await box.put(key, {
         ...track.toJson(),

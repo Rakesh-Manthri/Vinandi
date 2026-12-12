@@ -56,8 +56,9 @@ class LibraryBackup {
         t.id.isEmpty ||
         utf8.encode(t.id).length > 255 ||
         t.url.isEmpty ||
-        t.title.isEmpty)
+        t.title.isEmpty) {
       throw const FormatException('Invalid track');
+    }
     return t;
   }
 
@@ -69,8 +70,9 @@ class LibraryBackup {
     final raw = jsonDecode(source) as Map<String, dynamic>;
     if (raw.remove('version') != 1 ||
         !raw.containsKey('LIBRARY') ||
-        raw.keys.any((k) => !boxes.contains(k)))
+        raw.keys.any((k) => !boxes.contains(k))) {
       throw const FormatException('Unknown backup format');
+    }
     final updates = <String, Map<String, dynamic>>{};
     for (final name in raw.keys) {
       final box = Hive.box(name);
@@ -78,8 +80,9 @@ class LibraryBackup {
       for (final item in (raw[name] as Map<String, dynamic>).entries) {
         final key = item.key;
         final value = item.value;
-        if (key.trim().isEmpty || utf8.encode(key).length > 255)
+        if (key.trim().isEmpty || utf8.encode(key).length > 255) {
           throw const FormatException('Invalid key');
+        }
         Map<String, dynamic> song(dynamic data) {
           final track = _track(data);
           return {...track.toJson(), if (track.id == relinkId) 'url': path};
@@ -101,15 +104,17 @@ class LibraryBackup {
           };
         } else if (name == 'FAVOURITES') {
           final track = song(value);
-          if (key != track['id'])
+          if (key != track['id']) {
             throw const FormatException('Invalid favorite');
+          }
           output[key] = track;
         } else if (name == 'HISTORY') {
           final track = song(value['track']);
           final count = value['playCount'] as int;
           final last = value['lastPlayed'] as int;
-          if (key != track['id'] || count < 0)
+          if (key != track['id'] || count < 0) {
             throw const FormatException('Invalid history');
+          }
           final old = box.get(key);
           output[key] = {
             'track': track,

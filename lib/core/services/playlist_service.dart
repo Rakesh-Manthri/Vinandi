@@ -415,8 +415,9 @@ class PlaylistService {
   List<MusicTrack> getForgottenFavorites() {
     try {
       final items = _historyBox.values.whereType<Map>().toList();
-      if (items.length < 4)
+      if (items.length < 4) {
         return []; // Require some history to construct favorites
+      }
 
       // Sort by play count descending
       items.sort((a, b) {

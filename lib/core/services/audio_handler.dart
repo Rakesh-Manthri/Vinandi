@@ -5,6 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import '../models/track.dart';
 import 'music_provider.dart';
+import 'listening.dart';
+import 'cast.dart';
+import 'package:rxdart/rxdart.dart';
+import 'download_service.dart';
+import 'package:flutter/services.dart';
 import '../di/service_locator.dart';
 import 'playlist_service.dart';
 import 'youtube_service.dart';
@@ -56,7 +61,47 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   List<MediaItem> get _items =>
       _player.sequence.map((s) => s.tag as MediaItem).toList();
 
-  void _sync() {
+  final cast = CastSession();
+  bool get isPlaying => cast.active ? cast.playing : _player.playing;
+  Stream<PlayerState> get states => playbackState.map(
+    (state) => PlayerState(
+      state.playing,
+      cast.active
+          ? (cast.buffering ? ProcessingState.buffering : ProcessingState.ready)
+          : _player.processingState,
+    ),
+  );
+  Stream<Duration> get positions =>
+      Rx.combineLatest2<Duration, PlaybackState, Duration>(
+        _player.positionStream,
+        playbackState,
+        (p, s) => cast.active ? cast.position : p,
+      );
+  Future<void> sendTo(String device) async {
+    final item = mediaItem.value;
+    if (item == null) return;
+    final revision = _revision;
+    _cancelFade();
+    await cast.connect(
+      device,
+      item.toMusicTrack(),
+      _player.position,
+      () => revision == _revision && identical(mediaItem.value, item),
+    );
+    if (cast.active) await _player.pause();
+  }
+
+  Future<void> returnHere() async {
+    if (!cast.active) return;
+    final position = cast.position;
+    final resume = cast.playing;
+    await cast.disconnect();
+    await _player.seek(position);
+    if (resume) _start();
+  }
+
+  String? _widgetState;
+  void _sync({bool replay = false}) {
     final items = _items;
     queue.add(items);
     final index = _player.currentIndex;
@@ -64,6 +109,30 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     mediaItem.add(item);
     playbackState.add(_transformEvent(_player.playbackEvent));
     final id = item?.extras?['entry'] as int?;
+    if (getIt.isRegistered<Listening>()) {
+      getIt<Listening>().update(
+        id,
+        item?.copyWith(duration: _player.duration).toMusicTrack(),
+        isPlaying &&
+            (cast.active
+                ? !cast.buffering
+                : _player.processingState == ProcessingState.ready),
+        replay: replay,
+      );
+    }
+    final state = '$id/$isPlaying';
+    if (Platform.isAndroid && _widgetState != state) {
+      _widgetState = state;
+      const MethodChannel('vinandi/library')
+          .invokeMethod<void>('widget', {
+            'title': item?.title ?? 'Vinandi',
+            'artist': item?.artist ?? '',
+            'playing': isPlaying,
+          })
+          .catchError((Object e) {
+            _widgetState = null;
+          });
+    }
     if (item != null &&
         _player.playing &&
         _player.processingState == ProcessingState.ready &&
@@ -93,13 +162,14 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
     );
 
+    cast.addListener(_sync);
     _player.positionStream.listen(_tick);
     _player.sequenceStateStream.listen((_) => _sync());
     _player.positionDiscontinuityStream.listen((event) {
       if (event.reason == PositionDiscontinuityReason.autoAdvance &&
           event.previousEvent.currentIndex == event.event.currentIndex) {
         _logged = null;
-        _sync();
+        _sync(replay: true);
       }
     });
     _player.playerStateStream.listen((_) => _sync());
@@ -157,8 +227,9 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     final duration = _player.duration;
     if (!_player.playing ||
         duration == null ||
-        _player.processingState != ProcessingState.ready)
+        _player.processingState != ProcessingState.ready) {
       return;
+    }
     final remaining = duration - position;
     if (sleep.value == 'End of track') {
       if (remaining.inMilliseconds <= 200 * _player.speed) {
@@ -179,8 +250,9 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         _attempted == index ||
         duration.inSeconds < 7 ||
         index + 1 >= queue.value.length ||
-        !getIt<PlaylistService>().crossfade.value)
+        !getIt<PlaylistService>().crossfade.value) {
       return;
+    }
     final current = queue.value[index].toMusicTrack();
     final next = queue.value[index + 1].toMusicTrack();
     if (!current.url.startsWith('/') || !next.url.startsWith('/')) return;
@@ -276,16 +348,18 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (_player.loopMode != LoopMode.off || track == null) return;
     await _player.pause();
     if (!track.isYouTube ||
-        (!_radio && !getIt<PlaylistService>().autoplayNotifier.value))
+        (!_radio && !getIt<PlaylistService>().autoplayNotifier.value)) {
       return;
+    }
     try {
       final songs = await getIt<YouTubeService>().getRecommendations(
         track.sourceId,
       );
       if (revision != _revision ||
           songs.isEmpty ||
-          (!_radio && !getIt<PlaylistService>().autoplayNotifier.value))
+          (!_radio && !getIt<PlaylistService>().autoplayNotifier.value)) {
         return;
+      }
       await _edit(() async {
         final start = _items.length;
         final seen = _items.map((e) => e.id).toSet();
@@ -328,6 +402,7 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       _original
         ..clear()
         ..addAll(entries);
+      await cast.disconnect();
       _radio = radio;
       _shuffled = shuffle;
       if (shuffle) entries.shuffle();
@@ -343,6 +418,7 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   @override
   Future<void> play() => _edit(() async {
+    if (cast.active) return cast.control("play");
     if (_player.processingState == ProcessingState.completed) {
       _logged = null;
       await _player.seek(Duration.zero);
@@ -353,30 +429,39 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   Future<void> pause() {
     _cancelFade();
     _revision++;
-    return _player.pause();
+    return cast.active ? cast.control("pause") : _player.pause();
   }
 
   @override
   Future<void> stop() {
     _cancelFade();
     _revision++;
-    return _player.stop();
+    return cast.disconnect().then((_) => _player.stop());
   }
 
   @override
   Future<void> seek(Duration position) {
     _cancelFade();
     _revision++;
-    return _player.seek(position);
+    return cast.active
+        ? cast.control("seek", position)
+        : _player.seek(position);
   }
 
   @override
-  Future<void> skipToNext() => _edit(_player.seekToNext);
+  Future<void> skipToNext() => _edit(() async {
+    await returnHere();
+    await _player.seekToNext();
+  });
   @override
-  Future<void> skipToPrevious() => _edit(_player.seekToPrevious);
+  Future<void> skipToPrevious() => _edit(() async {
+    await returnHere();
+    await _player.seekToPrevious();
+  });
   @override
   Future<void> skipToQueueItem(int index) => _edit(() async {
     if (index < 0 || index >= _items.length) return;
+    await cast.disconnect();
     await _player.seek(Duration.zero, index: index);
     _start();
   });
@@ -415,8 +500,9 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   @override
   Future<void> removeQueueItemAt(int index) => _edit(() async {
-    if (index == _player.currentIndex || index < 0 || index >= _items.length)
+    if (index == _player.currentIndex || index < 0 || index >= _items.length) {
       return;
+    }
     final item = _items[index];
     await _player.removeAudioSourceAt(index);
     _original.removeWhere((e) => identical(e, item));
@@ -434,44 +520,46 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     final current = _player.currentIndex ?? -1;
     if (from <= current || to <= current || from == to) return;
     await _player.moveAudioSource(from, to);
-    if (!_shuffled)
+    if (!_shuffled) {
       _original
         ..clear()
         ..addAll(_items);
+    }
   });
 
   // Keep the native playlist in audible order so explicit Play Next and
   // manual moves cannot be randomized by a second native shuffle order.
   @override
-  Future<void> setShuffleMode(AudioServiceShuffleMode mode) => _edit(() async {
-    final enabled = mode != AudioServiceShuffleMode.none;
-    if (enabled == _shuffled) return;
-    final ordered = _items;
-    final current = _player.currentIndex ?? -1;
-    final upcoming = ordered.skip(current + 1).toList();
-    if (enabled) {
-      upcoming.shuffle();
-    } else {
-      int rank(MediaItem e) => _original.indexWhere((i) => identical(i, e));
-      upcoming.sort((a, b) => rank(a).compareTo(rank(b)));
-    }
-    for (var i = 0; i < upcoming.length; i++) {
-      final target = current + 1 + i;
-      final from = ordered.indexWhere((e) => identical(e, upcoming[i]));
-      if (from != target) {
-        await _player.moveAudioSource(from, target);
-        ordered.insert(target, ordered.removeAt(from));
-      }
-    }
-    _shuffled = enabled;
-  });
+  Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) =>
+      _edit(() async {
+        final enabled = shuffleMode != AudioServiceShuffleMode.none;
+        if (enabled == _shuffled) return;
+        final ordered = _items;
+        final current = _player.currentIndex ?? -1;
+        final upcoming = ordered.skip(current + 1).toList();
+        if (enabled) {
+          upcoming.shuffle();
+        } else {
+          int rank(MediaItem e) => _original.indexWhere((i) => identical(i, e));
+          upcoming.sort((a, b) => rank(a).compareTo(rank(b)));
+        }
+        for (var i = 0; i < upcoming.length; i++) {
+          final target = current + 1 + i;
+          final from = ordered.indexWhere((e) => identical(e, upcoming[i]));
+          if (from != target) {
+            await _player.moveAudioSource(from, target);
+            ordered.insert(target, ordered.removeAt(from));
+          }
+        }
+        _shuffled = enabled;
+      });
 
   @override
-  Future<void> setRepeatMode(AudioServiceRepeatMode mode) => _edit(
+  Future<void> setRepeatMode(AudioServiceRepeatMode repeatMode) => _edit(
     () => _player.setLoopMode(
-      mode == AudioServiceRepeatMode.one
+      repeatMode == AudioServiceRepeatMode.one
           ? LoopMode.one
-          : mode == AudioServiceRepeatMode.all
+          : repeatMode == AudioServiceRepeatMode.all
           ? LoopMode.all
           : LoopMode.off,
     ),
@@ -492,7 +580,7 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     return PlaybackState(
       controls: [
         MediaControl.skipToPrevious,
-        if (_player.playing) MediaControl.pause else MediaControl.play,
+        if (isPlaying) MediaControl.pause else MediaControl.play,
         MediaControl.stop,
         MediaControl.skipToNext,
       ],
@@ -503,8 +591,8 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       },
       androidCompactActionIndices: const [0, 1, 3],
       processingState: currentProcessingState,
-      playing: _player.playing,
-      updatePosition: _player.position,
+      playing: isPlaying,
+      updatePosition: cast.active ? cast.position : _player.position,
       bufferedPosition: _player.bufferedPosition,
       speed: _player.speed,
       shuffleMode: _shuffled
@@ -519,7 +607,62 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     );
   }
 
+  Future<List<MusicTrack>> _collection(String parent) async {
+    final library = getIt<PlaylistService>();
+    if (parent == 'favorites') return library.favoritesNotifier.value;
+    if (parent == 'downloads') {
+      return getIt<DownloadService>().getDownloadedTracks();
+    }
+    if (parent.startsWith('list/')) {
+      return library.playlistsNotifier.value[parent.substring(5)] ?? [];
+    }
+    return [];
+  }
+
+  @override
+  Future<List<MediaItem>> getChildren(
+    String parentMediaId, [
+    Map<String, dynamic>? options,
+  ]) async {
+    if (parentMediaId == AudioService.browsableRootId) {
+      return [
+        MediaItem(id: 'favorites', title: 'Favorites', playable: false),
+        MediaItem(id: 'playlists', title: 'Playlists', playable: false),
+        MediaItem(id: 'downloads', title: 'Downloads', playable: false),
+      ];
+    }
+    if (parentMediaId == 'playlists') {
+      return [
+        for (final name
+            in getIt<PlaylistService>().playlistsNotifier.value.keys)
+          MediaItem(id: 'list/$name', title: name, playable: false),
+      ];
+    }
+    final tracks = await _collection(parentMediaId);
+    return [
+      for (final track in tracks)
+        track.toMediaItem().copyWith(
+          id: 'play/${Uri.encodeComponent(parentMediaId)}/${Uri.encodeComponent(track.id)}',
+        ),
+    ];
+  }
+
+  @override
+  Future<void> playFromMediaId(
+    String mediaId, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    final parts = mediaId.split('/');
+    if (parts.length != 3 || parts.first != 'play') return;
+    final tracks = await _collection(Uri.decodeComponent(parts[1]));
+    final start = tracks.indexWhere(
+      (track) => track.id == Uri.decodeComponent(parts[2]),
+    );
+    if (start >= 0) await playTracks(tracks, start: start);
+  }
+
   Future<void> initAudioEffects() async {
+    if (!Platform.isAndroid) return;
     await _loadLoudnessEnhancer();
     await _loadEqualizer();
   }
@@ -591,7 +734,10 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   Future<Map<String, dynamic>?> getEqualizerParameters() async {
     if (!Platform.isAndroid || _equalizer == null) return null;
-    _equalizerParams = await _equalizer!.parameters;
+    if (_player.processingState == ProcessingState.idle) return null;
+    _equalizerParams = await _equalizer!.parameters.timeout(
+      const Duration(seconds: 3),
+    );
     return _equalizerParams!.toMap();
   }
 

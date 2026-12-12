@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'lyrics.dart';
+import 'dart:io';
 import '../../core/services/audio_handler.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:audio_service/audio_service.dart';
@@ -141,6 +142,45 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
     );
   }
 
+  Future<void> _cast() async {
+    if (handler.cast.active) {
+      await handler.returnHere();
+      return;
+    }
+    try {
+      final devices = await handler.cast.devices();
+      if (!mounted) return;
+      if (devices.isEmpty) throw StateError('No devices');
+      final device = await showModalBottomSheet<String>(
+        context: context,
+        builder: (context) => ListView(
+          shrinkWrap: true,
+          children: [
+            for (final entry in devices.entries)
+              ListTile(
+                leading: const Icon(Icons.cast),
+                title: Text(entry.value),
+                onTap: () => Navigator.pop(context, entry.key),
+              ),
+          ],
+        ),
+      );
+      if (device != null && mounted) await handler.sendTo(device);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e is StateError && e.message == 'No devices'
+                  ? 'No Cast devices found'
+                  : 'Receiver could not load this track',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
   bool showLyrics = false;
   void _options() {
     showModalBottomSheet(
@@ -150,6 +190,25 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
         child: ListView(
           shrinkWrap: true,
           children: [
+            if (Platform.isAndroid)
+              ListTile(
+                leading: const Icon(Icons.cast),
+                title: Text(
+                  handler.cast.active
+                      ? 'Return playback to phone'
+                      : 'Cast this track',
+                ),
+                subtitle: Text(
+                  widget.track.isYouTube
+                      ? 'Changing tracks returns playback to this device'
+                      : 'Unavailable for local audio',
+                ),
+                enabled: widget.track.isYouTube,
+                onTap: () {
+                  Navigator.pop(context);
+                  _cast();
+                },
+              ),
             ListTile(
               leading: const Icon(Icons.lyrics_outlined),
               title: Text(showLyrics ? 'Album artwork' : 'Lyrics'),
@@ -404,7 +463,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                     )
                   else
                     StreamBuilder<PlayerState>(
-                      stream: widget.player.playerStateStream,
+                      stream: handler.states,
                       builder: (context, snapshot) {
                         final playing = snapshot.data?.playing ?? false;
                         return AnimatedScale(
@@ -600,7 +659,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
 
                         // Play / Pause Circle
                         StreamBuilder<PlayerState>(
-                          stream: widget.player.playerStateStream,
+                          stream: handler.states,
                           builder: (context, snapshot) {
                             final playerState = snapshot.data;
                             final processingState =
