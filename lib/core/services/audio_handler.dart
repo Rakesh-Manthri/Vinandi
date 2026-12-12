@@ -4,7 +4,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import '../models/track.dart';
-import 'yt_audio_source.dart';
+import 'music_provider.dart';
 import '../di/service_locator.dart';
 import 'playlist_service.dart';
 import 'youtube_service.dart';
@@ -45,7 +45,9 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   void _failed(Object error) {
     debugPrint('Playback: $error');
-    failure.value = 'Could not play this track';
+    failure.value = mediaItem.value?.toMusicTrack().isYouTube == true
+        ? 'YouTube unavailable. Try again or play downloads.'
+        : 'File unavailable. Relink it in Settings.';
   }
 
   MediaItem _entry(MediaItem item) =>
@@ -278,7 +280,7 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       return;
     try {
       final songs = await getIt<YouTubeService>().getRecommendations(
-        _extractVideoId(track.url),
+        track.sourceId,
       );
       if (revision != _revision ||
           songs.isEmpty ||
@@ -304,40 +306,7 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     MusicTrack track,
     MediaItem mediaItemValue,
   ) async {
-    if (track.isYouTube) {
-      final audioQuality = getIt<PlaylistService>().audioQualityNotifier.value;
-      debugPrint(
-        '🎵 [AudioHandler] Creating source with quality: "$audioQuality" → "${audioQuality.toLowerCase()}"',
-      );
-      return YouTubeAudioSource(
-        videoId: _extractVideoId(track.url),
-        quality: audioQuality.toLowerCase(),
-        tag: mediaItemValue,
-      );
-    } else if (track.isAsset) {
-      return AudioSource.asset(track.url, tag: mediaItemValue);
-    } else if (track.url.startsWith('http') ||
-        track.url.startsWith('content:')) {
-      return AudioSource.uri(Uri.parse(track.url), tag: mediaItemValue);
-    } else {
-      return AudioSource.uri(Uri.file(track.url), tag: mediaItemValue);
-    }
-  }
-
-  /// Extracts a YouTube video ID from a full URL (or returns the original string if parsing fails).
-  String _extractVideoId(String url) {
-    try {
-      final uri = Uri.parse(url);
-      // Short link like youtu.be/VIDEO_ID
-      if (uri.host.contains('youtu.be')) {
-        return uri.pathSegments.isNotEmpty ? uri.pathSegments.last : url;
-      }
-      // Standard link with ?v=VIDEO_ID
-      final v = uri.queryParameters['v'];
-      if (v != null && v.isNotEmpty) return v;
-    } catch (_) {}
-    // Fallback: return original string (service will handle it)
-    return url;
+    return providerFor(track.provider).resolve(track, mediaItemValue);
   }
 
   void _start() {

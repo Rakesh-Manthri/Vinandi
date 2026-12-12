@@ -52,7 +52,8 @@ class LibraryBackup {
 
   static MusicTrack _track(dynamic raw) {
     final t = MusicTrack.fromJson(Map<String, dynamic>.from(raw as Map));
-    if (t.id.isEmpty ||
+    if (!['local', 'youtube'].contains(t.provider) ||
+        t.id.isEmpty ||
         utf8.encode(t.id).length > 255 ||
         t.url.isEmpty ||
         t.title.isEmpty)

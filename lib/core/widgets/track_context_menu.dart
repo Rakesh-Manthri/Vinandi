@@ -5,6 +5,7 @@ import 'package:audio_service/audio_service.dart';
 import '../models/track.dart';
 import '../di/service_locator.dart';
 import '../services/audio_handler.dart';
+import '../services/music_provider.dart';
 import '../services/playlist_service.dart';
 import '../services/download_service.dart';
 import '../widgets/glass_container.dart';
@@ -218,7 +219,7 @@ void showTrackContextMenu(BuildContext context, MusicTrack track) {
                       );
                     },
                   ),
-                if (track.isYouTube)
+                if (providerFor(track.provider).canDownload)
                   _buildContextTile(
                     context,
                     icon: Icons.download_done_rounded,

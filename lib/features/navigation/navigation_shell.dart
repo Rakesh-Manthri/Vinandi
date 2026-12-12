@@ -55,7 +55,7 @@ class _NavigationShellState extends State<NavigationShell> {
       SnackBar(
         content: Row(
           children: [
-            const Expanded(child: Text('Playback failed')),
+            Expanded(child: Text(_audioHandler.failure.value!)),
             TextButton(
               onPressed: _audioHandler.retry,
               child: const Text('Retry'),

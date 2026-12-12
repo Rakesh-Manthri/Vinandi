@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'catalog.dart';
+import '../../core/services/music_provider.dart';
 import 'package:flutter_typeahead/flutter_typeahead.dart';
 import '../../core/widgets/glass_container.dart';
 import '../../core/models/track.dart';
@@ -54,7 +55,7 @@ class _SearchTabState extends State<SearchTab> {
       await _playlistService.addSearchQuery(query);
       final ytService = getIt<YouTubeService>();
       final results = filter == 'songs'
-          ? await ytService.musicSearch(query)
+          ? await providerFor('youtube').search(query)
           : <MusicTrack>[];
       final collections = filter == 'songs'
           ? <MusicAlbum>[]
@@ -69,7 +70,8 @@ class _SearchTabState extends State<SearchTab> {
       if (!mounted || token != request) return;
       setState(() {
         _isLoading = false;
-        _errorMessage = 'Search failed: $e';
+        _errorMessage =
+            'YouTube Music is unavailable. Retry or open Library for offline music.';
       });
       debugPrint("YouTube search error: $e");
     }

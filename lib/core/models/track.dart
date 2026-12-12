@@ -5,7 +5,17 @@ class MusicTrack {
   final String url;
   final String artUrl;
   final bool isAsset;
-  final bool isYouTube;
+  final String provider;
+  final String? _sourceId;
+  bool get isYouTube => provider == 'youtube';
+  String get sourceId {
+    if (_sourceId != null) return _sourceId;
+    if (!isYouTube) return id;
+    final uri = Uri.tryParse(url);
+    return uri?.queryParameters['v'] ??
+        (uri?.host == 'youtu.be' ? uri!.pathSegments.lastOrNull : null) ??
+        id;
+  }
 
   final String? album;
   final int? durationMs;
@@ -29,8 +39,11 @@ class MusicTrack {
     required this.url,
     required this.artUrl,
     this.isAsset = false,
-    this.isYouTube = false,
-  });
+    bool isYouTube = false,
+    String? provider,
+    String? sourceId,
+  }) : provider = provider ?? (isYouTube ? 'youtube' : 'local'),
+       _sourceId = sourceId;
 
   Map<String, dynamic> toJson() {
     return {
@@ -48,6 +61,8 @@ class MusicTrack {
       'artUrl': artUrl,
       'isAsset': isAsset,
       'isYouTube': isYouTube,
+      'provider': provider,
+      'sourceId': sourceId,
     };
   }
 
@@ -66,6 +81,8 @@ class MusicTrack {
       url: json['url'] as String? ?? '',
       artUrl: json['artUrl'] as String? ?? '',
       isAsset: json['isAsset'] as bool? ?? false,
+      provider: json['provider'] as String?,
+      sourceId: json['sourceId'] as String?,
       isYouTube: json['isYouTube'] as bool? ?? false,
     );
   }

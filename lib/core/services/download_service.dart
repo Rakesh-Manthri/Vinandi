@@ -111,6 +111,7 @@ class DownloadService extends ChangeNotifier {
         'id': path,
         'url': path,
         'isYouTube': false,
+        'provider': 'local',
         'sourceId': id,
         'shareUrl': track.url,
       });

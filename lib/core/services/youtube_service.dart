@@ -90,6 +90,15 @@ class YouTubeService {
     }
   }
 
+  Future<int?> durationFor(String videoId) async {
+    final yt = YoutubeExplode();
+    try {
+      return (await yt.videos.get(videoId)).duration?.inMilliseconds;
+    } finally {
+      yt.close();
+    }
+  }
+
   List<MusicAlbum> collections(List sections) {
     final results = <MusicAlbum>[];
     for (final section in sections.whereType<Map>()) {

@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:hive_flutter/hive_flutter.dart';
 import '../../core/models/track.dart';
 import '../../core/services/audio_handler.dart';
+import '../../core/services/music_provider.dart';
 
 typedef Cue = ({Duration? time, String text});
 final _stamp = RegExp(r'\[(\d+):(\d\d(?:[.:]\d+)?)\]');
@@ -44,6 +45,17 @@ Future<List<Cue>> lyricsFor(MusicTrack track, Duration? duration) async {
   final key = base64Url.encode(utf8.encode(track.id));
   if (key.length <= 255 && cache.containsKey(key))
     return parseLyrics(cache.get(key)!);
+  if (duration == null && track.isYouTube) {
+    try {
+      final data = await providerFor(
+        track.provider,
+      ).metadata(track).timeout(const Duration(seconds: 4));
+      if (data.durationMs != null)
+        duration = Duration(milliseconds: data.durationMs!);
+    } catch (_) {
+      /* Retry by artist and title when duration is unavailable. */
+    }
+  }
   final uri = Uri.https('lrclib.net', '/api/search', {
     'track_name': track.title,
     'artist_name': track.artist,
