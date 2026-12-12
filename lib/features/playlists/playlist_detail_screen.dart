@@ -20,14 +20,7 @@ class PlaylistDetailScreen extends StatelessWidget {
     this.isHistory = false,
   });
 
-  Future<void> _playTrack(BuildContext context, MusicTrack track) async {
-    try {
-      final audioHandler = getIt<AudioHandler>() as MyAudioHandler;
-      await audioHandler.playTrack(track);
-    } catch (e) {
-      debugPrint('Error playing track from playlist: $e');
-    }
-  }
+  MyAudioHandler get handler => getIt<AudioHandler>() as MyAudioHandler;
 
   void _confirmDeletePlaylist(BuildContext context) {
     showDialog(
@@ -365,7 +358,7 @@ class PlaylistDetailScreen extends StatelessWidget {
             children: [
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: () => _playTrack(context, tracks.first),
+                  onPressed: () => handler.playTracks(tracks),
                   icon: const Icon(Icons.play_arrow_rounded),
                   label: const Text('Play'),
                   style: ElevatedButton.styleFrom(
@@ -382,8 +375,7 @@ class PlaylistDetailScreen extends StatelessWidget {
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () {
-                    final shuffled = List<MusicTrack>.from(tracks)..shuffle();
-                    _playTrack(context, shuffled.first);
+                    handler.playTracks(tracks,shuffle:true);
                   },
                   icon: Icon(
                     Icons.shuffle_rounded,
@@ -487,7 +479,7 @@ class PlaylistDetailScreen extends StatelessWidget {
                       IconButton(
                         icon: const Icon(Icons.play_arrow_rounded),
                         color: VinandiTheme.gold,
-                        onPressed: () => _playTrack(context, track),
+                        onPressed: () => handler.playTracks(tracks,start:tracks.indexOf(track)),
                       ),
                       IconButton(
                         icon: const Icon(Icons.close_rounded, size: 20),

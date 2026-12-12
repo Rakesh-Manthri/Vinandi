@@ -40,14 +40,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     }
   }
 
-  Future<void> _playTrack(MusicTrack track) async {
-    try {
-      final audioHandler = getIt<AudioHandler>() as MyAudioHandler;
-      await audioHandler.playTrack(track);
-    } catch (e) {
-      debugPrint('Error playing downloaded track: $e');
-    }
-  }
+  MyAudioHandler get handler => getIt<AudioHandler>() as MyAudioHandler;
 
   Future<void> _deleteTrack(MusicTrack track) async {
     try {
@@ -233,7 +226,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
             children: [
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: () => _playTrack(_tracks.first),
+                  onPressed: () => handler.playTracks(_tracks),
                   icon: const Icon(Icons.play_arrow_rounded),
                   label: const Text('Play All'),
                   style: ElevatedButton.styleFrom(
@@ -250,8 +243,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () {
-                    final shuffled = List<MusicTrack>.from(_tracks)..shuffle();
-                    _playTrack(shuffled.first);
+                    handler.playTracks(_tracks,shuffle:true);
                   },
                   icon: Icon(Icons.shuffle_rounded, color: Theme.of(context).colorScheme.onSurface),
                   label: Text('Shuffle', style: TextStyle(color: Theme.of(context).colorScheme.onSurface)),
@@ -331,7 +323,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                       IconButton(
                         icon: const Icon(Icons.play_arrow_rounded),
                         color: VinandiTheme.gold,
-                        onPressed: () => _playTrack(track),
+                        onPressed: () => handler.playTracks(_tracks,start:_tracks.indexOf(track)),
                       ),
                       IconButton(
                         icon: const Icon(Icons.delete_outline_rounded, size: 20),

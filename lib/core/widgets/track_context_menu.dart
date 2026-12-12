@@ -124,11 +124,7 @@ void showTrackContextMenu(BuildContext context, MusicTrack track) {
                 onTap: () {
                   final handler = getIt<AudioHandler>();
                   if (handler is MyAudioHandler) {
-                    final currentIndex = handler.player.currentIndex ?? 0;
-                    handler.insertQueueItem(
-                      currentIndex + 1,
-                      track.toMediaItem(),
-                    );
+                    handler.playNext(track.toMediaItem());
                   }
                   Navigator.pop(context);
                 },

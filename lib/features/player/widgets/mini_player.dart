@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:audio_service/audio_service.dart';
+import '../../../core/di/service_locator.dart';
 import 'package:just_audio/just_audio.dart';
 import '../../../core/widgets/glass_container.dart';
 import '../../../core/theme/neo_shadow.dart';
@@ -111,9 +113,9 @@ class MiniPlayer extends StatelessWidget {
                           iconSize: 28,
                           onPressed: () {
                             if (playing == true) {
-                              player.pause();
+                              getIt<AudioHandler>().pause();
                             } else {
-                              player.play();
+                              getIt<AudioHandler>().play();
                             }
                           },
                         );

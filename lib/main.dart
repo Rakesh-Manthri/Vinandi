@@ -24,6 +24,7 @@ Future<void> main() async {
   setupServiceLocator(handler);
   await getIt<PlaylistService>().init();
 
+  await handler.initAudioEffects();
   runApp(const VinandiApp());
 }
 

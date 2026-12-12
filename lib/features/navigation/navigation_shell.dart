@@ -45,7 +45,17 @@ class _NavigationShellState extends State<NavigationShell> {
         });
       }
     });
+    _audioHandler.failure.addListener(_showFailure);
     _initAudio();
+  }
+
+  void _showFailure(){
+    if(!mounted || _audioHandler.failure.value==null)return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Row(children:[
+      const Expanded(child:Text('Playback failed')),
+      TextButton(onPressed:_audioHandler.retry,child:const Text('Retry')),
+      TextButton(onPressed:_audioHandler.skipToNext,child:const Text('Skip')),
+    ])));
   }
 
   Future<void> _initAudio() async {
@@ -100,7 +110,7 @@ class _NavigationShellState extends State<NavigationShell> {
         }
 
         if (importedTracks.isNotEmpty) {
-          await _audioHandler.playTrack(importedTracks.first);
+          await _audioHandler.playTracks(importedTracks);
         }
       }
     } catch (e) {
@@ -118,6 +128,7 @@ class _NavigationShellState extends State<NavigationShell> {
 
   @override
   void dispose() {
+    _audioHandler.failure.removeListener(_showFailure);
     super.dispose();
   }
 
@@ -131,11 +142,11 @@ class _NavigationShellState extends State<NavigationShell> {
       builder: (context) {
         return SizedBox(
           height: MediaQuery.of(context).size.height,
-          child: NowPlayingScreen(
+          child: StreamBuilder<MediaItem?>(stream: _audioHandler.mediaItem,builder:(context,item)=>NowPlayingScreen(
             player: _audioHandler.player,
-            track: _currentTrack!,
+            track: item.data?.toMusicTrack() ?? _currentTrack!,
             positionDataStream: _positionDataStream,
-          ),
+          )),
         );
       },
     );

@@ -34,7 +34,10 @@ class MockYouTubeService extends YouTubeService {
   Future<List<MusicTrack>> getTrendingSongs() async => [];
 
   @override
-  Future<Map<String, dynamic>> getHomeFeed() async => {'chips': [], 'sections': []};
+  Future<Map<String, dynamic>> getHomeFeed() async => {
+    'chips': [],
+    'sections': [],
+  };
 }
 
 class MockDownloadService extends DownloadService {
@@ -61,19 +64,25 @@ void main() {
       final channel = MethodChannel(channelName);
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (methodCall) async {
-        if (methodCall.method == 'init') {
-          final id = methodCall.arguments['id'] as String?;
-          if (id != null) {
-            final playerChannel = MethodChannel('com.ryanheise.just_audio.methods.$id');
-            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-                .setMockMethodCallHandler(playerChannel, (playerCall) async {
+            if (methodCall.method == 'init') {
+              final id = methodCall.arguments['id'] as String?;
+              if (id != null) {
+                final playerChannel = MethodChannel(
+                  'com.ryanheise.just_audio.methods.$id',
+                );
+                TestDefaultBinaryMessengerBinding
+                    .instance
+                    .defaultBinaryMessenger
+                    .setMockMethodCallHandler(playerChannel, (
+                      playerCall,
+                    ) async {
+                      return {};
+                    });
+              }
               return {};
-            });
-          }
-          return {};
-        }
-        return {};
-      });
+            }
+            return {};
+          });
     }
   });
 
@@ -85,6 +94,35 @@ void main() {
     getIt.registerSingleton<DownloadService>(MockDownloadService());
     getIt.registerSingleton<AudioHandler>(MockAudioHandler());
   });
+
+  test(
+    'duplicate queue entries retain identity through shuffle and deletion',
+    () async {
+      final handler = getIt<AudioHandler>() as MyAudioHandler;
+      const track = MusicTrack(
+        id: 'a',
+        title: 'Song',
+        artist: 'Artist',
+        url: '/a.mp3',
+        artUrl: '',
+      );
+      await handler.playTracks([track, track, track]);
+      expect(handler.failure.value, isNull);
+      final initial = handler.queue.value
+          .map((item) => item.extras!['entry'])
+          .toList();
+      expect(initial.toSet(), hasLength(3));
+      await handler.setShuffleMode(AudioServiceShuffleMode.all);
+      await handler.playNext(track.toMediaItem());
+      expect(handler.queue.value[1].extras!['entry'], isNot(isIn(initial)));
+      await handler.removeQueueItemAt(1);
+      await handler.setShuffleMode(AudioServiceShuffleMode.none);
+      expect(handler.queue.value.map((item) => item.extras!['entry']), initial);
+      await handler.clearUpcoming();
+      expect(handler.queue.value, hasLength(1));
+      await handler.player.dispose();
+    },
+  );
 
   testWidgets('App smoke test', (WidgetTester tester) async {
     // Build our app and trigger a frame.
