@@ -13,7 +13,7 @@ class SettingsTab extends StatefulWidget {
 }
 
 class _SettingsTabState extends State<SettingsTab> {
-  double _gradSpeed = 1.0;
+  final settings = getIt<PlaylistService>();
 
   @override
   Widget build(BuildContext context) {
@@ -61,10 +61,11 @@ class _SettingsTabState extends State<SettingsTab> {
                 _buildSliderSetting(
                   title: 'Mesh Gradient Speed',
                   subtitle: 'Speed factor of floating mesh colors',
-                  value: _gradSpeed,
+                  value: settings.meshSpeed.value,
                   min: 0.1,
                   max: 3.0,
-                  onChanged: (val) => setState(() => _gradSpeed = val),
+                  onChanged: (val) =>
+                      setState(() => settings.setMeshSpeed(val)),
                   icon: Icons.speed_rounded,
                   textColor: textColor,
                   subTextColor: mutedTextColor,
@@ -72,6 +73,13 @@ class _SettingsTabState extends State<SettingsTab> {
                 ),
                 const SizedBox(height: 24),
                 _buildHeader('Audio Settings', subTextColor),
+                SwitchListTile(
+                  title: const Text('Local crossfade'),
+                  subtitle: const Text('3 seconds for supported files at 1×'),
+                  value: settings.crossfade.value,
+                  onChanged: (value) =>
+                      setState(() => settings.setCrossfade(value)),
+                ),
                 const SizedBox(height: 12),
                 _buildClickableSetting(
                   title: 'Equalizer Support',
@@ -92,7 +100,8 @@ class _SettingsTabState extends State<SettingsTab> {
                 ),
                 const SizedBox(height: 12),
                 ValueListenableBuilder<String>(
-                  valueListenable: getIt<PlaylistService>().audioQualityNotifier,
+                  valueListenable:
+                      getIt<PlaylistService>().audioQualityNotifier,
                   builder: (context, audioQuality, child) {
                     return _buildDropdownSetting(
                       title: 'Audio Quality',
@@ -100,7 +109,8 @@ class _SettingsTabState extends State<SettingsTab> {
                       value: audioQuality,
                       options: PlaylistService.qualityOptions,
                       onChanged: (val) {
-                        if (val != null) getIt<PlaylistService>().setAudioQuality(val);
+                        if (val != null)
+                          getIt<PlaylistService>().setAudioQuality(val);
                       },
                       icon: Icons.high_quality_rounded,
                       textColor: textColor,
@@ -112,7 +122,8 @@ class _SettingsTabState extends State<SettingsTab> {
                 ),
                 const SizedBox(height: 12),
                 ValueListenableBuilder<String>(
-                  valueListenable: getIt<PlaylistService>().thumbnailQualityNotifier,
+                  valueListenable:
+                      getIt<PlaylistService>().thumbnailQualityNotifier,
                   builder: (context, thumbnailQuality, child) {
                     return _buildDropdownSetting(
                       title: 'Thumbnail Quality',
@@ -120,7 +131,8 @@ class _SettingsTabState extends State<SettingsTab> {
                       value: thumbnailQuality,
                       options: PlaylistService.qualityOptions,
                       onChanged: (val) {
-                        if (val != null) getIt<PlaylistService>().setThumbnailQuality(val);
+                        if (val != null)
+                          getIt<PlaylistService>().setThumbnailQuality(val);
                       },
                       icon: Icons.image_rounded,
                       textColor: textColor,
@@ -138,7 +150,8 @@ class _SettingsTabState extends State<SettingsTab> {
                       title: 'Autoplay Similar Songs',
                       subtitle: 'Automatically play recommended related tracks',
                       value: autoplayEnabled,
-                      onChanged: (val) => getIt<PlaylistService>().setAutoplay(val),
+                      onChanged: (val) =>
+                          getIt<PlaylistService>().setAutoplay(val),
                       icon: Icons.recommend_rounded,
                       textColor: textColor,
                       subTextColor: mutedTextColor,
@@ -153,7 +166,8 @@ class _SettingsTabState extends State<SettingsTab> {
                 _buildInfoCard(
                   title: 'Vinandi Player',
                   version: 'v1.0.0 (Premium Build)',
-                  description: 'A hardware-accelerated, glassmorphic music player built with Flutter.',
+                  description:
+                      'A hardware-accelerated, glassmorphic music player built with Flutter.',
                   icon: Icons.info_outline_rounded,
                   textColor: textColor,
                   subTextColor: mutedTextColor,
@@ -213,7 +227,11 @@ class _SettingsTabState extends State<SettingsTab> {
               children: [
                 Text(
                   title,
-                  style: TextStyle(color: textColor, fontSize: 16, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -271,7 +289,11 @@ class _SettingsTabState extends State<SettingsTab> {
                 children: [
                   Text(
                     title,
-                    style: TextStyle(color: textColor, fontSize: 16, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -322,7 +344,11 @@ class _SettingsTabState extends State<SettingsTab> {
               children: [
                 Text(
                   title,
-                  style: TextStyle(color: textColor, fontSize: 16, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -337,7 +363,11 @@ class _SettingsTabState extends State<SettingsTab> {
               value: value,
               dropdownColor: isDark ? const Color(0xFF1E262C) : Colors.white,
               icon: Icon(Icons.arrow_drop_down, color: textColor),
-              style: TextStyle(color: textColor, fontSize: 14, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                color: textColor,
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+              ),
               items: options.map((String option) {
                 return DropdownMenuItem<String>(
                   value: option,
@@ -388,7 +418,11 @@ class _SettingsTabState extends State<SettingsTab> {
                   children: [
                     Text(
                       title,
-                      style: TextStyle(color: textColor, fontSize: 16, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        color: textColor,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -458,7 +492,11 @@ class _SettingsTabState extends State<SettingsTab> {
                   children: [
                     Text(
                       title,
-                      style: TextStyle(color: textColor, fontSize: 16, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        color: textColor,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     Text(
                       version,
@@ -469,7 +507,11 @@ class _SettingsTabState extends State<SettingsTab> {
                 const SizedBox(height: 8),
                 Text(
                   description,
-                  style: TextStyle(color: descriptionColor, fontSize: 13, height: 1.4),
+                  style: TextStyle(
+                    color: descriptionColor,
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
                 ),
               ],
             ),

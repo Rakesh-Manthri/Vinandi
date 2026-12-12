@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'lyrics.dart';
 import '../../core/services/audio_handler.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:audio_service/audio_service.dart';
@@ -137,6 +138,68 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
           ),
         );
       },
+    );
+  }
+
+  bool showLyrics = false;
+  void _options() {
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.lyrics_outlined),
+              title: Text(showLyrics ? 'Album artwork' : 'Lyrics'),
+              onTap: () {
+                setState(() => showLyrics = !showLyrics);
+                Navigator.pop(context);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.playlist_add),
+              title: const Text('Add to playlist'),
+              onTap: () {
+                Navigator.pop(context);
+                _showAddToPlaylistBottomSheet();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.speed),
+              title: const Text('Playback speed'),
+              trailing: StreamBuilder<double>(
+                stream: widget.player.speedStream,
+                builder: (context, s) => DropdownButton<double>(
+                  value: s.data ?? widget.player.speed,
+                  items: [
+                    for (final speed in [.5, .75, 1.0, 1.25, 1.5, 1.75, 2.0])
+                      DropdownMenuItem(value: speed, child: Text('$speed×')),
+                  ],
+                  onChanged: (value) => handler.setSpeed(value!),
+                ),
+              ),
+            ),
+            ValueListenableBuilder<String?>(
+              valueListenable: handler.sleep,
+              builder: (context, value, _) => ListTile(
+                leading: const Icon(Icons.bedtime_outlined),
+                title: Text(value ?? 'Sleep timer'),
+                trailing: PopupMenuButton<int>(
+                  onSelected: (v) => handler.setSleep(v < 0 ? null : v),
+                  itemBuilder: (_) => [
+                    for (final min in [15, 30, 60])
+                      PopupMenuItem(value: min, child: Text('$min minutes')),
+                    const PopupMenuItem(value: 0, child: Text('End of track')),
+                    const PopupMenuItem(value: -1, child: Text('Cancel timer')),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -312,7 +375,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                         ),
                       ),
                       GestureDetector(
-                        onTap: _showAddToPlaylistBottomSheet,
+                        onTap: _options,
                         child: GlassContainer(
                           blur: 15,
                           opacity: 0.2,
@@ -330,48 +393,58 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
 
                   const Spacer(),
 
-                  // Sleek Modern Album Art Card (Pulsing/Scaling on Playback)
-                  StreamBuilder<PlayerState>(
-                    stream: widget.player.playerStateStream,
-                    builder: (context, snapshot) {
-                      final playing = snapshot.data?.playing ?? false;
-                      return AnimatedScale(
-                        scale: playing ? 1.04 : 0.96,
-                        duration: const Duration(milliseconds: 350),
-                        curve: Curves.easeOutBack,
-                        child: Container(
-                          width: 290,
-                          height: 290,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(32),
-                            boxShadow: playing
-                                ? NeoShadow.intenseLift
-                                : NeoShadow.softLift,
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.12),
-                              width: 1.5,
+                  if (showLyrics)
+                    Expanded(
+                      flex: 10,
+                      child: Lyrics(
+                        widget.track,
+                        handler,
+                        key: ValueKey(widget.track.id),
+                      ),
+                    )
+                  else
+                    StreamBuilder<PlayerState>(
+                      stream: widget.player.playerStateStream,
+                      builder: (context, snapshot) {
+                        final playing = snapshot.data?.playing ?? false;
+                        return AnimatedScale(
+                          scale: playing ? 1.04 : 0.96,
+                          duration: const Duration(milliseconds: 350),
+                          curve: Curves.easeOutBack,
+                          child: Container(
+                            width: 290,
+                            height: (MediaQuery.sizeOf(context).height - 440)
+                                .clamp(100.0, 290.0),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(32),
+                              boxShadow: playing
+                                  ? NeoShadow.intenseLift
+                                  : NeoShadow.softLift,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.12),
+                                width: 1.5,
+                              ),
                             ),
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(30),
-                            child: Image.network(
-                              widget.track.artUrl,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) =>
-                                  Container(
-                                    color: Colors.grey[900],
-                                    child: const Icon(
-                                      Icons.music_note,
-                                      color: Colors.white54,
-                                      size: 64,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(30),
+                              child: Image.network(
+                                widget.track.artUrl,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) =>
+                                    Container(
+                                      color: Colors.grey[900],
+                                      child: const Icon(
+                                        Icons.music_note,
+                                        color: Colors.white54,
+                                        size: 64,
+                                      ),
                                     ),
-                                  ),
+                              ),
                             ),
                           ),
-                        ),
-                      );
-                    },
-                  ),
+                        );
+                      },
+                    ),
 
                   const Spacer(),
 

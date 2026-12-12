@@ -11,6 +11,8 @@ import 'package:vinandi/core/models/track.dart';
 
 class MockPlaylistService extends PlaylistService {
   @override
+  Future<void> logPlayedTrack(MusicTrack track)async{}
+  @override
   Future<void> init() async {}
 
   @override
@@ -64,9 +66,15 @@ void main() {
       final channel = MethodChannel(channelName);
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (methodCall) async {
+            if(methodCall.method=='setActive')return true;
             if (methodCall.method == 'init') {
               final id = methodCall.arguments['id'] as String?;
               if (id != null) {
+                final messenger=TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+                final events='com.ryanheise.just_audio.events.$id';
+                for(final name in [events,'com.ryanheise.just_audio.data.$id']){
+                  messenger.setMockMethodCallHandler(MethodChannel(name),(call)async=>null);
+                }
                 final playerChannel = MethodChannel(
                   'com.ryanheise.just_audio.methods.$id',
                 );
@@ -76,6 +84,13 @@ void main() {
                     .setMockMethodCallHandler(playerChannel, (
                       playerCall,
                     ) async {
+                      if(playerCall.method=='load'){
+                        await messenger.handlePlatformMessage(events,const StandardMethodCodec().encodeSuccessEnvelope({
+                          'processingState':3,'updatePosition':0,'updateTime':DateTime.now().millisecondsSinceEpoch,
+                          'bufferedPosition':0,'duration':30000000,'currentIndex':0,
+                        }),null);
+                        return {'duration':30000000};
+                      }
                       return {};
                     });
               }

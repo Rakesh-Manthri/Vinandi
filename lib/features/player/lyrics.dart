@@ -1,0 +1,190 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:hive_flutter/hive_flutter.dart';
+import '../../core/models/track.dart';
+import '../../core/services/audio_handler.dart';
+
+typedef Cue = ({Duration? time, String text});
+final _stamp = RegExp(r'\[(\d+):(\d\d(?:[.:]\d+)?)\]');
+final _word = RegExp(r'<(\d+):(\d\d(?:\.\d+)?)>');
+Duration _time(Match m) => Duration(
+  minutes: int.parse(m[1]!),
+  milliseconds: (double.parse(m[2]!.replaceAll(':', '.')) * 1000).round(),
+);
+
+List<Cue> parseLyrics(String raw) {
+  final lines = <Cue>[];
+  for (final line in const LineSplitter().convert(raw)) {
+    final text = line.replaceAll(_stamp, '').trim();
+    if (text.isEmpty || text.startsWith('[')) continue;
+    final times = _stamp.allMatches(line);
+    if (times.isEmpty) lines.add((time: null, text: text));
+    for (final match in times) {
+      lines.add((time: _time(match), text: text));
+    }
+  }
+  if (lines.any((l) => l.time != null)) {
+    lines.removeWhere((l) => l.time == null);
+    lines.sort((a, b) => a.time!.compareTo(b.time!));
+  }
+  return lines;
+}
+
+Future<List<Cue>> lyricsFor(MusicTrack track, Duration? duration) async {
+  if (track.url.startsWith('/')) {
+    final file = File(track.url.replaceFirst(RegExp(r'\.[^./]+$'), '.lrc'));
+    if (file.path != track.url && await file.exists()) {
+      final lines = parseLyrics(await file.readAsString());
+      if (lines.isNotEmpty) return lines;
+    }
+  }
+  final cache = await Hive.openBox<String>('LYRICS');
+  final key = base64Url.encode(utf8.encode(track.id));
+  if (key.length <= 255 && cache.containsKey(key))
+    return parseLyrics(cache.get(key)!);
+  final uri = Uri.https('lrclib.net', '/api/search', {
+    'track_name': track.title,
+    'artist_name': track.artist,
+  });
+  final res = await http
+      .get(
+        uri,
+        headers: {
+          'User-Agent':
+              'Vinandi/1.1 (https://github.com/Rakesh-Manthri/Vinandi)',
+        },
+      )
+      .timeout(const Duration(seconds: 10));
+  if (res.statusCode != 200) throw const HttpException('Lyrics unavailable');
+  String? raw;
+  for (final entry in jsonDecode(res.body) as List) {
+    if (duration != null &&
+        duration.inSeconds > 0 &&
+        entry['duration'] is num &&
+        (duration.inSeconds - entry['duration']).abs() > 5)
+      continue;
+    final synced = entry['syncedLyrics'] as String?;
+    if (synced != null && synced.isNotEmpty) {
+      raw = synced;
+      break;
+    }
+    raw ??= entry['plainLyrics'] as String?;
+  }
+  if (raw == null) return [];
+  if (key.length <= 255) await cache.put(key, raw);
+  return parseLyrics(raw);
+}
+
+class Lyrics extends StatefulWidget {
+  final MusicTrack track;
+  final MyAudioHandler handler;
+  const Lyrics(this.track, this.handler, {super.key});
+  @override
+  State<Lyrics> createState() => _LyricsState();
+}
+
+class _LyricsState extends State<Lyrics> {
+  final scroll = ScrollController();
+  int active = -1;
+  late final lines = lyricsFor(widget.track, widget.handler.player.duration);
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<Cue>>(
+    future: lines,
+    builder: (context, s) {
+      if (s.hasError)
+        return const Center(
+          child: Text('Lyrics unavailable offline or service unreachable'),
+        );
+      if (!s.hasData) return const Center(child: CircularProgressIndicator());
+      final cues = s.data!;
+      if (cues.isEmpty) return const Center(child: Text('No lyrics found'));
+      return StreamBuilder<Duration>(
+        stream: widget.handler.player.positionStream,
+        builder: (context, pos) {
+          final now = pos.data ?? Duration.zero;
+          final next = cues.lastIndexWhere(
+            (l) => l.time != null && l.time! <= now,
+          );
+          if (active != next) {
+            active = next;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (scroll.hasClients)
+                scroll.animateTo(
+                  (active * 76.0 - 76).clamp(
+                    0,
+                    scroll.position.maxScrollExtent,
+                  ),
+                  duration: const Duration(milliseconds: 250),
+                  curve: Curves.easeOut,
+                );
+            });
+          }
+          return ListView.builder(
+            controller: scroll,
+            itemCount: cues.length,
+            itemExtent: 76,
+            itemBuilder: (context, i) {
+              final cue = cues[i];
+              final words = _word.allMatches(cue.text).toList();
+              final spans = <TextSpan>[];
+              int offset = 0;
+              for (final word in words) {
+                spans.add(
+                  TextSpan(text: cue.text.substring(offset, word.start)),
+                );
+                offset = word.end;
+                final end = words.last == word
+                    ? cue.text.length
+                    : words[words.indexOf(word) + 1].start;
+                spans.add(
+                  TextSpan(
+                    text: cue.text.substring(offset, end),
+                    style: TextStyle(
+                      color: i == active && _time(word) <= now
+                          ? Colors.amber
+                          : null,
+                    ),
+                  ),
+                );
+                offset = end;
+              }
+              return InkWell(
+                onTap: cue.time == null
+                    ? null
+                    : () => widget.handler.seek(cue.time!),
+                child: Center(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        ...spans,
+                        TextSpan(text: cue.text.substring(offset)),
+                      ],
+                    ),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: i == active
+                          ? FontWeight.bold
+                          : FontWeight.normal,
+                      color: i == active || cue.time == null
+                          ? Colors.white
+                          : Colors.white60,
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+}

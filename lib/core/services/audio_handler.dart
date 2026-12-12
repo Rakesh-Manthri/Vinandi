@@ -28,6 +28,7 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   Future<void> _pending = Future.value();
 
   Future<void> _edit(Future<void> Function() action) {
+    _cancelFade();
     _revision++;
     return _pending = _pending.then((_) async {
       failure.value = null;
@@ -90,6 +91,7 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
     );
 
+    _player.positionStream.listen(_tick);
     _player.sequenceStateStream.listen((_) => _sync());
     _player.positionDiscontinuityStream.listen((event) {
       if (event.reason == PositionDiscontinuityReason.autoAdvance &&
@@ -108,7 +110,154 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     });
   }
 
+  final sleep = ValueNotifier<String?>(null);
+  Timer? _timer;
+  void setSleep(int? minutes) {
+    _timer?.cancel();
+    sleep.value = null;
+    if (minutes == null) return;
+    _cancelFade();
+    if (minutes == 0) {
+      sleep.value = 'End of track';
+      return;
+    }
+    final until = DateTime.now().add(Duration(minutes: minutes));
+    sleep.value = '$minutes min';
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final left = until.difference(DateTime.now());
+      if (left <= Duration.zero) {
+        setSleep(null);
+        pause();
+      } else {
+        sleep.value =
+            '${left.inMinutes}:${(left.inSeconds % 60).toString().padLeft(2, "0")}';
+      }
+    });
+  }
+
+  @override
+  Future<void> setSpeed(double speed) {
+    _cancelFade();
+    return _player.setSpeed(speed.clamp(0.5, 2));
+  }
+
+  AudioPlayer? _overlap;
+  int? _attempted;
+  void _cancelFade() {
+    final other = _overlap;
+    if (other == null) return;
+    _overlap = null;
+    unawaited(other.dispose());
+    unawaited(_player.setVolume(1));
+  }
+
+  void _tick(Duration position) {
+    final duration = _player.duration;
+    if (!_player.playing ||
+        duration == null ||
+        _player.processingState != ProcessingState.ready)
+      return;
+    final remaining = duration - position;
+    if (sleep.value == 'End of track') {
+      if (remaining.inMilliseconds <= 200 * _player.speed) {
+        setSleep(null);
+        pause();
+      }
+      return;
+    }
+    if (remaining.inMilliseconds > 5500) {
+      _attempted = null;
+      return;
+    }
+    final index = _player.currentIndex;
+    if (index == null ||
+        _player.speed != 1 ||
+        _player.loopMode == LoopMode.one ||
+        _overlap != null ||
+        _attempted == index ||
+        duration.inSeconds < 7 ||
+        index + 1 >= queue.value.length ||
+        !getIt<PlaylistService>().crossfade.value)
+      return;
+    final current = queue.value[index].toMusicTrack();
+    final next = queue.value[index + 1].toMusicTrack();
+    if (!current.url.startsWith('/') || !next.url.startsWith('/')) return;
+    _attempted = index;
+    unawaited(_fade(index, next.url, duration));
+  }
+
+  // Preload the next file and mirror Android effects on the overlap player.
+  Future<void> _fade(int index, String path, Duration duration) async {
+    final eq = AndroidEqualizer();
+    final loud = AndroidLoudnessEnhancer();
+    final other = AudioPlayer(
+      handleInterruptions: false,
+      handleAudioSessionActivation: false,
+      audioPipeline: AudioPipeline(
+        androidAudioEffects: Platform.isAndroid ? [eq, loud] : [],
+      ),
+    );
+    _overlap = other;
+    try {
+      await other.setVolume(0);
+      final length = await other.setFilePath(path);
+      if (length == null || length.inSeconds < 6) return;
+      if (Platform.isAndroid) {
+        final prefs = getIt<PlaylistService>();
+        if (prefs.equalizerEnabledNotifier.value) {
+          await eq.setEnabled(true);
+          final bands = (await eq.parameters).bands;
+          final gains = prefs.equalizerBandsNotifier.value;
+          if (bands.length != gains.length) return;
+          for (final band in bands) {
+            await band.setGain(gains[band.index]);
+          }
+        }
+        if (prefs.loudnessEnabledNotifier.value) {
+          await loud.setTargetGain(prefs.loudnessGainNotifier.value);
+          await loud.setEnabled(true);
+        }
+      }
+      bool started = false;
+      while (_overlap == other &&
+          _player.currentIndex == index &&
+          _player.playing &&
+          _player.processingState == ProcessingState.ready) {
+        final left = (duration - _player.position).inMilliseconds;
+        if (left <= 3000) {
+          if (!started) {
+            if (left < 2500) return;
+            started = true;
+            unawaited(
+              other.play().catchError((Object e) {
+                if (_overlap == other) _cancelFade();
+              }),
+            );
+          }
+          final ratio = (left / 3000).clamp(0.0, 1.0);
+          await other.setVolume(1 - ratio);
+          if (_overlap != other) return;
+          await _player.setVolume(ratio);
+          if (left <= 100) {
+            await _player.seek(other.position, index: index + 1);
+            break;
+          }
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 35));
+      }
+    } catch (e) {
+      debugPrint('Crossfade unavailable: $e');
+    } finally {
+      if (other == _overlap) _cancelFade();
+    }
+  }
+
   Future<void> _complete() async {
+    if (sleep.value == 'End of track') {
+      setSleep(null);
+      await pause();
+      return;
+    }
     final revision = _revision;
     final track = mediaItem.value?.toMusicTrack();
     if (_player.loopMode != LoopMode.off || track == null) return;
@@ -212,18 +361,21 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   });
   @override
   Future<void> pause() {
+    _cancelFade();
     _revision++;
     return _player.pause();
   }
 
   @override
   Future<void> stop() {
+    _cancelFade();
     _revision++;
     return _player.stop();
   }
 
   @override
   Future<void> seek(Duration position) {
+    _cancelFade();
     _revision++;
     return _player.seek(position);
   }
