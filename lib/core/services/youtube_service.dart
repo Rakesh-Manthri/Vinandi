@@ -41,7 +41,9 @@ class YouTubeService {
       // that do not heavily enforce PO-Tokens (Proof of Origin) on streaming chunks.
       final manifest = await yt.videos.streams.getManifest(
         videoId,
-        ytClients: [YoutubeApiClient.android], // Explicit client profile override
+        ytClients: [
+          YoutubeApiClient.android,
+        ], // Explicit client profile override
       );
 
       // Extract your WebM/Opus stream types
@@ -87,6 +89,79 @@ class YouTubeService {
       yt.close();
     }
   }
+
+  List<MusicAlbum> collections(List sections) {
+    final results = <MusicAlbum>[];
+    for (final section in sections.whereType<Map>()) {
+      for (final row in (section['contents'] as List? ?? []).whereType<Map>()) {
+        final endpoint = row['endpoint'];
+        final id = endpoint is Map ? endpoint['browseId'] : null;
+        if (id is! String || row['title'] == null || row['videoId'] != null)
+          continue;
+        results.add(
+          MusicAlbum(
+            id: id,
+            title: row['title'],
+            artist: row['subtitle'] ?? '',
+            artUrl: _bestThumbnailUrl(row['thumbnails'] ?? []),
+            subtitle: row['type'] ?? '',
+          ),
+        );
+      }
+    }
+    return results;
+  }
+
+  Future<List<MusicAlbum>> searchCollections(
+    String query,
+    String filter,
+  ) async {
+    final result = await (await _getYTMusic()).search(query, filter: filter);
+    return collections(result['sections'] ?? []);
+  }
+
+  Future<List<MusicTrack>> musicSearch(String query) async {
+    try {
+      final data = await (await _getYTMusic()).search(query, filter: 'songs');
+      final tracks = tracksFromMusicSections(data['sections'] ?? []);
+      if (tracks.isNotEmpty) return tracks;
+    } catch (e) {
+      debugPrint('Catalog unavailable: $e');
+    }
+    return searchSongs(query);
+  }
+
+  Future<Map<String, dynamic>> openPage(Map<String, dynamic> endpoint) async {
+    final music = await _getYTMusic();
+    if (endpoint['browseId'] != 'FEmusic_moods_and_genres')
+      return music.browse(body: endpoint);
+    final raw = await music.sendRequest('browse', endpoint);
+    final categories = <Map<String, dynamic>>[];
+    void collect(dynamic part) {
+      if (part is List) {
+        part.forEach(collect);
+      }
+      if (part is Map) {
+        final button = part['musicNavigationButtonRenderer'];
+        if (button != null) {
+          final target =
+              button['clickCommand']?['browseEndpoint'] ??
+              button['navigationEndpoint']?['browseEndpoint'];
+          if (target != null)
+            categories.add({
+              'title': button['buttonText']['runs'][0]['text'],
+              'endpoint': target,
+            });
+        } else {
+          part.values.forEach(collect);
+        }
+      }
+    }
+
+    collect(raw);
+    return {'categories': categories};
+  }
+
   /// Searches YouTube for tracks matching the query and returns a list of MusicTrack objects.
   Future<List<MusicTrack>> searchSongs(String query) async {
     final yt = YoutubeExplode();
@@ -97,14 +172,17 @@ class YouTubeService {
         try {
           // Attempt to extract properties; this might fail for channels/playlists
           // if the search API returns mixed content.
-          tracks.add(MusicTrack(
-            id: video.id.value,
-            title: video.title,
-            artist: video.author,
-            url: video.url,
-            artUrl: video.thumbnails.lowResUrl,
-            isYouTube: true,
-          ));
+          tracks.add(
+            MusicTrack(
+              id: video.id.value,
+              durationMs: video.duration?.inMilliseconds,
+              title: video.title,
+              artist: video.author,
+              url: video.url,
+              artUrl: video.thumbnails.lowResUrl,
+              isYouTube: true,
+            ),
+          );
         } catch (e) {
           debugPrint('⚠️ Skipping unsupported search result: $e');
         }
@@ -129,14 +207,17 @@ class YouTubeService {
 
       final List<MusicTrack> tracks = [];
       for (final v in relatedVideos) {
-        tracks.add(MusicTrack(
-          id: v.id.value,
-          title: v.title,
-          artist: v.author,
-          url: v.url,
-          artUrl: v.thumbnails.lowResUrl,
-          isYouTube: true,
-        ));
+        tracks.add(
+          MusicTrack(
+            id: v.id.value,
+            durationMs: v.duration?.inMilliseconds,
+            title: v.title,
+            artist: v.author,
+            url: v.url,
+            artUrl: v.thumbnails.lowResUrl,
+            isYouTube: true,
+          ),
+        );
       }
       return tracks;
     } catch (e) {
@@ -171,7 +252,9 @@ class YouTubeService {
           if (title.isEmpty) continue;
 
           final endpoint = item['endpoint'];
-          final browseId = endpoint is Map ? endpoint['browseId'] as String? : null;
+          final browseId = endpoint is Map
+              ? endpoint['browseId'] as String?
+              : null;
           final thumbnails = item['thumbnails'] as List<dynamic>? ?? [];
           final artists = item['artists'] as List<dynamic>? ?? [];
           final artist = artists.isNotEmpty && artists.first is Map
@@ -210,7 +293,8 @@ class YouTubeService {
   Future<YTMusic> _getYTMusic() async {
     if (_ytConfig == null) {
       _ytConfig = await YTClient.getConfig();
-      if (_ytConfig == null) throw Exception("Failed to get YouTube Music config");
+      if (_ytConfig == null)
+        throw Exception("Failed to get YouTube Music config");
     }
     return YTMusic(config: _ytConfig!);
   }
@@ -228,10 +312,14 @@ class YouTubeService {
   }
 
   /// Fetches the next page of the YouTube Music home feed.
-  Future<Map<String, dynamic>> getHomeFeedContinuation(String continuation) async {
+  Future<Map<String, dynamic>> getHomeFeedContinuation(
+    String continuation,
+  ) async {
     try {
       final ytMusic = await _getYTMusic();
-      final feed = await ytMusic.browseContinuation(additionalParams: continuation);
+      final feed = await ytMusic.browseContinuation(
+        additionalParams: continuation,
+      );
       return feed;
     } catch (e, st) {
       debugPrint('❌ YouTube Music browse continuation failed: $e\n$st');
@@ -246,16 +334,20 @@ class YouTubeService {
     try {
       final ytMusic = await _getYTMusic();
       final result = await ytMusic.search(query, filter: 'songs');
-      final tracks = _tracksFromMusicSections(result['sections'] as List<dynamic>? ?? []);
+      final tracks = tracksFromMusicSections(
+        result['sections'] as List<dynamic>? ?? [],
+      );
       if (tracks.isNotEmpty) return tracks.take(15).toList();
     } catch (e, st) {
-      debugPrint('âš ï¸ YouTube Music song search failed for "$query": $e\n$st');
+      debugPrint(
+        'âš ï¸ YouTube Music song search failed for "$query": $e\n$st',
+      );
     }
 
     return searchSongs(fallbackQuery);
   }
 
-  List<MusicTrack> _tracksFromMusicSections(List<dynamic> sections) {
+  List<MusicTrack> tracksFromMusicSections(List<dynamic> sections) {
     final tracks = <MusicTrack>[];
     for (final section in sections) {
       if (section is! Map) continue;
@@ -275,6 +367,11 @@ class YouTubeService {
         tracks.add(
           MusicTrack(
             id: videoId,
+            album: item['album']?['name'],
+            albumId: item['album']?['endpoint']?['browseId'],
+            artistId: artists.isEmpty
+                ? null
+                : artists.first['endpoint']?['browseId'],
             title: title,
             artist: artist,
             url: 'https://youtube.com/watch?v=$videoId',
@@ -295,10 +392,11 @@ class YouTubeService {
         final widthB = b['width'] as int? ?? 0;
         return widthB.compareTo(widthA); // Descending (High to Low)
       });
-      
+
     if (sorted.isEmpty) return '';
-    
-    final quality = getIt<PlaylistService>().thumbnailQualityNotifier.value.toLowerCase();
+
+    final quality = getIt<PlaylistService>().thumbnailQualityNotifier.value
+        .toLowerCase();
     String url;
     if (quality == 'low') {
       url = sorted.last['url'] as String? ?? '';
@@ -379,7 +477,9 @@ class YouTubeService {
   }
 
   /// Fetches a category chip's feed.
-  Future<Map<String, dynamic>> getCategoryFeed(Map<String, dynamic> endpoint) async {
+  Future<Map<String, dynamic>> getCategoryFeed(
+    Map<String, dynamic> endpoint,
+  ) async {
     try {
       final ytMusic = await _getYTMusic();
       final feed = await ytMusic.browse(body: endpoint);

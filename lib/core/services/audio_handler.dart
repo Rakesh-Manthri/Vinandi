@@ -252,6 +252,17 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     }
   }
 
+  bool _radio = false;
+  Future<void> startRadio(MusicTrack seed) async {
+    final revision = ++_revision;
+    final tracks = await getIt<YouTubeService>().getRecommendations(seed.id);
+    if (revision != _revision) return;
+    await playTracks([
+      seed,
+      ...tracks.where((t) => t.id != seed.id),
+    ], radio: true);
+  }
+
   Future<void> _complete() async {
     if (sleep.value == 'End of track') {
       setSleep(null);
@@ -262,7 +273,8 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     final track = mediaItem.value?.toMusicTrack();
     if (_player.loopMode != LoopMode.off || track == null) return;
     await _player.pause();
-    if (!track.isYouTube || !getIt<PlaylistService>().autoplayNotifier.value)
+    if (!track.isYouTube ||
+        (!_radio && !getIt<PlaylistService>().autoplayNotifier.value))
       return;
     try {
       final songs = await getIt<YouTubeService>().getRecommendations(
@@ -270,11 +282,17 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       );
       if (revision != _revision ||
           songs.isEmpty ||
-          !getIt<PlaylistService>().autoplayNotifier.value)
+          (!_radio && !getIt<PlaylistService>().autoplayNotifier.value))
         return;
       await _edit(() async {
-        await _append(songs.first.toMediaItem(), _items.length);
-        await _player.seek(Duration.zero, index: _items.length - 1);
+        final start = _items.length;
+        final seen = _items.map((e) => e.id).toSet();
+        for (final song
+            in songs.where((t) => seen.add(t.id)).take(_radio ? 10 : 1)) {
+          await _append(song.toMediaItem(), _items.length);
+        }
+        if (_items.length == start) return;
+        await _player.seek(Duration.zero, index: start);
         _start();
       });
     } catch (e) {
@@ -332,6 +350,7 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     List<MusicTrack> tracks, {
     int start = 0,
     bool shuffle = false,
+    bool radio = false,
   }) {
     final entries = tracks.map((track) => _entry(track.toMediaItem())).toList();
     return _edit(() async {
@@ -340,6 +359,7 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       _original
         ..clear()
         ..addAll(entries);
+      _radio = radio;
       _shuffled = shuffle;
       if (shuffle) entries.shuffle();
       await _player.pause();
