@@ -1,4 +1,10 @@
 import 'package:flutter/material.dart';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:file_picker/file_picker.dart';
+import '../../core/services/backup.dart';
 import '../../core/widgets/glass_container.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/di/service_locator.dart';
@@ -13,6 +19,90 @@ class SettingsTab extends StatefulWidget {
 }
 
 class _SettingsTabState extends State<SettingsTab> {
+  Future<void> _run(Future<String?> Function() action) async {
+    String? result;
+    try {
+      result = await action();
+    } catch (e) {
+      result = 'Could not complete the action. Check the file or connection.';
+    }
+    if (mounted && result != null)
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(result)));
+  }
+
+  Future<String?> _updates() async {
+    final res = await http
+        .get(
+          Uri.https(
+            'api.github.com',
+            '/repos/Rakesh-Manthri/Vinandi/releases/latest',
+          ),
+        )
+        .timeout(const Duration(seconds: 10));
+    if (res.statusCode == 404) return 'No stable releases yet';
+    if (res.statusCode != 200) throw const FormatException();
+    final data = jsonDecode(res.body);
+    final current = (await PackageInfo.fromPlatform()).version
+        .split('.')
+        .map(int.parse)
+        .toList();
+    final next = (data['tag_name'] as String)
+        .replaceFirst(RegExp('^v'), '')
+        .split('.')
+        .map(int.parse)
+        .toList();
+    for (int i = 0; i < 3; i++) {
+      if (next[i] < current[i]) break;
+      if (next[i] > current[i]) {
+        await launchUrl(
+          Uri.parse(data['html_url']),
+          mode: LaunchMode.externalApplication,
+        );
+        return null;
+      }
+    }
+    return 'Vinandi is up to date';
+  }
+
+  Future<String?> _relink() async {
+    final tracks = {
+      for (final t in [
+        ...settings.favoritesNotifier.value,
+        ...settings.historyNotifier.value,
+        ...settings.playlistsNotifier.value.values.expand((v) => v),
+      ])
+        if (t.url.startsWith('/') || t.url.startsWith('content:')) t.id: t,
+    };
+    if (tracks.isEmpty) return 'No local tracks to relink';
+    final id = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => ListView(
+        children: [
+          for (final t in tracks.values)
+            ListTile(
+              title: Text(t.title),
+              subtitle: Text(t.url),
+              onTap: () => Navigator.pop(context, t.id),
+            ),
+        ],
+      ),
+    );
+    if (id == null) return null;
+    final path = (await FilePicker.pickFiles(
+      type: FileType.audio,
+    ))?.files.single.path;
+    if (path == null) return null;
+    final updated = await LibraryBackup.pickAudio(path);
+    await LibraryBackup.restore(
+      LibraryBackup.export(),
+      relinkId: id,
+      path: updated,
+    );
+    return 'Track relinked';
+  }
+
   final settings = getIt<PlaylistService>();
 
   @override
@@ -161,6 +251,51 @@ class _SettingsTabState extends State<SettingsTab> {
                   },
                 ),
                 const SizedBox(height: 24),
+                _buildHeader('Library & updates', subTextColor),
+                ListTile(
+                  title: const Text('Back up library'),
+                  onTap: () => _run(() => LibraryBackup.transfer()),
+                ),
+                ListTile(
+                  title: const Text('Export playlist'),
+                  onTap: () async {
+                    final names = settings.playlistsNotifier.value.keys;
+                    final name = await showModalBottomSheet<String>(
+                      context: context,
+                      builder: (context) => ListView(
+                        children: [
+                          if (names.isEmpty)
+                            const ListTile(
+                              title: Text('Create a playlist first'),
+                            ),
+                          for (final name in names)
+                            ListTile(
+                              title: Text(name),
+                              onTap: () => Navigator.pop(context, name),
+                            ),
+                        ],
+                      ),
+                    );
+                    if (name != null)
+                      _run(() => LibraryBackup.transfer(playlist: name));
+                  },
+                ),
+                ListTile(
+                  title: const Text('Import playlist or restore backup'),
+                  subtitle: const Text(
+                    'Merge library and apply saved settings',
+                  ),
+                  onTap: () =>
+                      _run(() => LibraryBackup.transfer(restoreFile: true)),
+                ),
+                ListTile(
+                  title: const Text('Relink local track'),
+                  onTap: () => _run(_relink),
+                ),
+                ListTile(
+                  title: const Text('Check for updates'),
+                  onTap: () => _run(_updates),
+                ),
                 _buildHeader('General Info', subTextColor),
                 const SizedBox(height: 12),
                 _buildInfoCard(

@@ -41,6 +41,11 @@ dependencies:
   get_it: ^7.7.0
   audio_service: ^0.18.12
   http: ^1.2.1
+  crypto: ^3.0.7
+  share_plus: ^12.0.1
+  url_launcher: ^6.3.2
+  package_info_plus: ^9.0.0
+  flutter_secure_storage: ^10.0.0
   youtube_explode_dart:
     git:
       url: https://github.com/sheikhhaziq/youtube_explode_dart.git

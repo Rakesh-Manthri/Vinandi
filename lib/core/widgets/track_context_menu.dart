@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:audio_service/audio_service.dart';
 import '../models/track.dart';
 import '../di/service_locator.dart';
@@ -163,12 +164,31 @@ void showTrackContextMenu(BuildContext context, MusicTrack track) {
                   _showAddToPlaylist(context, track);
                 },
               ),
+              if (track.url.startsWith('https://'))
+                _buildContextTile(
+                  context,
+                  icon: Icons.share_outlined,
+                  title: 'Share track',
+                  onTap: () {
+                    Navigator.pop(context);
+                    SharePlus.instance.share(
+                      ShareParams(
+                        text: '${track.title} — ${track.artist}\n${track.url}',
+                      ),
+                    );
+                  },
+                ),
               if (track.isYouTube)
                 _buildContextTile(
                   context,
                   icon: Icons.download_done_rounded,
                   title: 'Download Offline',
                   onTap: () async {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('See Library → Downloads for progress'),
+                      ),
+                    );
                     Navigator.pop(context);
                     await getIt<DownloadService>().downloadTrack(track);
                   },

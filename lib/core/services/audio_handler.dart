@@ -298,7 +298,8 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       );
     } else if (track.isAsset) {
       return AudioSource.asset(track.url, tag: mediaItemValue);
-    } else if (track.url.startsWith('http')) {
+    } else if (track.url.startsWith('http') ||
+        track.url.startsWith('content:')) {
       return AudioSource.uri(Uri.parse(track.url), tag: mediaItemValue);
     } else {
       return AudioSource.uri(Uri.file(track.url), tag: mediaItemValue);
@@ -658,15 +659,14 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 /// Helper extension to map MediaItem back to MusicTrack
 extension MediaItemMapper on MediaItem {
   MusicTrack toMusicTrack() {
-    return MusicTrack(
-      id: id,
-      title: title,
-      artist: artist ?? 'Unknown Artist',
-      url: extras?['url'] as String? ?? '',
-      artUrl: artUri?.toString() ?? '',
-      isAsset: extras?['isAsset'] as bool? ?? false,
-      isYouTube: extras?['isYouTube'] as bool? ?? false,
-    );
+    return MusicTrack.fromJson({
+      ...?extras,
+      'id': id,
+      'title': title,
+      'artist': artist,
+      'artUrl': artUri?.toString() ?? '',
+      'durationMs': duration?.inMilliseconds ?? extras?['durationMs'],
+    });
   }
 }
 
@@ -674,11 +674,12 @@ extension MusicTrackMapper on MusicTrack {
   MediaItem toMediaItem() {
     return MediaItem(
       id: id,
-      album: 'Vinandi',
+      album: album,
+      duration: durationMs == null ? null : Duration(milliseconds: durationMs!),
       title: title,
       artist: artist,
       artUri: _safeParseUriGlobal(artUrl),
-      extras: {'url': url, 'isAsset': isAsset, 'isYouTube': isYouTube},
+      extras: toJson()..removeWhere((key, value) => value == null),
     );
   }
 }
