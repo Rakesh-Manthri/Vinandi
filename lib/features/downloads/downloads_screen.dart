@@ -165,7 +165,10 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    const SizedBox(width: 44), // Alignment spacer
+                    IconButton(tooltip:'Import existing downloads',icon:const Icon(Icons.file_open),onPressed:()async{
+                      try{await _downloadService.importFiles();if(mounted)await _loadDownloads();}
+                      catch(e){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Could not import audio')));}
+                    }),
                   ],
                 ),
               ),

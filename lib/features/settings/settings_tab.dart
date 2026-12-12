@@ -165,7 +165,7 @@ class _SettingsTabState extends State<SettingsTab> {
                 const SizedBox(height: 12),
                 _buildInfoCard(
                   title: 'Vinandi Player',
-                  version: 'v1.0.0 (Premium Build)',
+                  version: 'v1.1.0',
                   description:
                       'A hardware-accelerated, glassmorphic music player built with Flutter.',
                   icon: Icons.info_outline_rounded,
@@ -363,7 +363,7 @@ class _SettingsTabState extends State<SettingsTab> {
               value: value,
               dropdownColor: isDark ? const Color(0xFF1E262C) : Colors.white,
               icon: Icon(Icons.arrow_drop_down, color: textColor),
-              style: TextStyle(
+              style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                 color: textColor,
                 fontSize: 14,
                 fontWeight: FontWeight.bold,

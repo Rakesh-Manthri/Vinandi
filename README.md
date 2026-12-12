@@ -8,6 +8,14 @@ A modern, glassmorphic Flutter music player for streaming YouTube Music and play
 
 ---
 
+## App preview
+
+<img src="docs/library.png" width="260" alt="Library with sample playlists"> <img src="docs/settings.png" width="260" alt="Playback settings">
+
+[Watch the UI demo](docs/vinandi.mp4) · [Android releases](https://github.com/Rakesh-Manthri/Vinandi/releases)
+
+Captured with Flutter's test renderer and sample data. For Obtainium, select the GitHub repository and filter APKs by `Vinandi-universal.apk`.
+
 ## Features
 
 - **Home & Discovery**:
@@ -80,8 +88,8 @@ lib/
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/<your-username>/vinandi.git
-   cd vinandi
+   git clone https://github.com/Rakesh-Manthri/Vinandi.git
+   cd Vinandi
    ```
 
 2. Install dependencies:
@@ -97,7 +105,7 @@ lib/
 ### Platform Notes
 
 - **Equalizer & Loudness Enhancer**: Uses Android's native audio effects (`AndroidEqualizer` and `AndroidLoudnessEnhancer`). Non-Android platforms gracefully display an informational fallback in the Equalizer screen.
-- **Release Signing**: Before publishing Android release builds, configure your own `applicationId` and release signing config in `android/app/build.gradle.kts` (and keep `key.properties` / `.keystore` / `.jks` files untracked).
+- **Release Signing**: For local builds set `VINANDI_KEYSTORE` to the absolute release keystore path and supply `VINANDI_STORE_PASSWORD`, `VINANDI_KEY_ALIAS`, and `VINANDI_KEY_PASSWORD`. For GitHub Actions use the same three secrets plus `VINANDI_KEYSTORE_BASE64`. Push a matching version tag after testing the signed APK on Android. Keep the signing key backed up outside the repository.
 
 ---
 

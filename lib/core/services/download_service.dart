@@ -1,50 +1,24 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:permission_handler/permission_handler.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 import '../models/track.dart';
 
 class DownloadService {
-  static const _downloadDir = '/storage/emulated/0/Download/Vinandi';
-
-  /// Request MANAGE_EXTERNAL_STORAGE on Android 11+, or WRITE_EXTERNAL_STORAGE on older.
-  Future<bool> requestPermission() async {
-    if (!Platform.isAndroid) return true;
-
-    // On Android 11+ (API 30+), we need MANAGE_EXTERNAL_STORAGE
-    if (await Permission.manageExternalStorage.isGranted) return true;
-
-    // Try MANAGE_EXTERNAL_STORAGE first (Android 11+)
-    var status = await Permission.manageExternalStorage.request();
-    if (status.isGranted) return true;
-
-    // Fallback to legacy WRITE_EXTERNAL_STORAGE for older devices
-    status = await Permission.storage.request();
-    return status.isGranted;
-  }
-
   Future<String> _getDownloadPath() async {
-    final dir = Directory(_downloadDir);
-    if (!await dir.exists()) {
-      await dir.create(recursive: true);
-    }
-    return dir.path;
+    final base=await getApplicationSupportDirectory();
+    return (await Directory('${base.path}/downloads').create(recursive:true)).path;
   }
 
-  /// Triggers Android MediaScanner to index the file so it's visible in file managers.
-  Future<void> _scanFile(String filePath) async {
-    if (!Platform.isAndroid) return;
-    try {
-      // Send a media scan broadcast so the file appears in file managers & gallery apps
-      await Process.run('am', [
-        'broadcast',
-        '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE',
-        '-d', 'file://$filePath',
-      ]);
-      debugPrint('⬇️ [Download] MediaScanner triggered for: $filePath');
-    } catch (e) {
-      // Fallback: the file still exists, just might not be immediately visible
-      debugPrint('⬇️ [Download] MediaScanner fallback (file still saved): $e');
+  Future<void> importFiles() async {
+    final picked=await FilePicker.pickFiles(type:FileType.audio,allowMultiple:true);
+    if(picked==null)return;
+    final folder=await _getDownloadPath();
+    for(final file in picked.files){
+      if(file.path==null || file.name.contains('/') || file.name.contains('\\'))continue;
+      final target=File('$folder/${file.name}');
+      if(!await target.exists())await File(file.path!).copy(target.path);
     }
   }
 
@@ -63,9 +37,6 @@ class DownloadService {
 
   Future<void> downloadTrack(MusicTrack track, {Function(double progress)? onProgress}) async {
     if (!track.isYouTube) throw Exception('Only YouTube tracks can be downloaded currently');
-
-    final hasPermission = await requestPermission();
-    if (!hasPermission) throw Exception('Storage permission denied. Please grant "All files access" in app settings.');
 
     final dirPath = await _getDownloadPath();
 
@@ -123,9 +94,6 @@ class DownloadService {
       await fileStream.flush();
       await fileStream.close();
 
-      // Trigger MediaScanner so the file shows up in the device's file manager
-      await _scanFile(file.path);
-
       debugPrint('⬇️ [Download] ✅ Complete: ${file.path} ($downloadedBytes bytes written)');
     } catch (e, st) {
       debugPrint('⬇️ [Download] ❌ Failed: $e');
@@ -137,7 +105,7 @@ class DownloadService {
   }
 
   Future<List<MusicTrack>> getDownloadedTracks() async {
-    final dir = Directory(_downloadDir);
+    final dir = Directory(await _getDownloadPath());
     if (!await dir.exists()) return [];
 
     final List<MusicTrack> tracks = [];
@@ -146,7 +114,7 @@ class DownloadService {
     for (var entity in files) {
       if (entity is File) {
         final path = entity.path;
-        if (path.endsWith('.m4a') || path.endsWith('.mp3') || path.endsWith('.webm')) {
+        if (!path.endsWith('.part') && entity.uri.pathSegments.last.contains('.')) {
           final fileName = path.split(Platform.pathSeparator).last;
           final title = fileName.substring(0, fileName.lastIndexOf('.'));
           
@@ -169,8 +137,7 @@ class DownloadService {
     final file = File(path);
     if (await file.exists()) {
       await file.delete();
-      // Also remove from MediaStore
-      await _scanFile(path);
+
     }
   }
 }
