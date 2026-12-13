@@ -11,20 +11,20 @@ class YouTubeAudioSource extends StreamAudioSource {
   /// Supported values: high, medium, low.
   final String quality;
 
-  // Keep the HTTP client alive while just_audio consumes the byte stream.
-  final YoutubeExplode _yt;
+
 
   YouTubeAudioSource({
     required this.videoId,
     this.quality = 'high',
     super.tag,
-  }) : _yt = YoutubeExplode();
+  });
 
   @override
   Future<StreamAudioResponse> request([int? start, int? end]) async {
+    final client = YoutubeExplode();
     try {
       debugPrint('[YTAudioSource] Fetching manifest for $videoId');
-      final manifest = await _yt.videos.streams.getManifest(
+      final manifest = await client.videos.streams.getManifest(
         videoId,
         requireWatchPage: true,
         ytClients: [YoutubeApiClient.androidVr],
@@ -66,18 +66,27 @@ class YouTubeAudioSource extends StreamAudioSource {
         'codec: ${audioStream.codec.mimeType})',
       );
 
-      final stream = _yt.videos.streams.get(audioStream, start, end);
+      final stream = client.videos.streams.get(audioStream, start, end);
 
       return StreamAudioResponse(
         sourceLength: audioStream.size.totalBytes,
         contentLength: end - start,
         offset: start,
-        stream: stream,
+        stream: _closeAfter(stream, client),
         contentType: audioStream.codec.mimeType,
       );
     } catch (e) {
       debugPrint('[YTAudioSource] Failed: $e');
+      client.close();
       rethrow;
+    }
+  }
+
+  Stream<List<int>> _closeAfter(Stream<List<int>> bytes, YoutubeExplode client) async* {
+    try {
+      yield* bytes;
+    } finally {
+      client.close();
     }
   }
 

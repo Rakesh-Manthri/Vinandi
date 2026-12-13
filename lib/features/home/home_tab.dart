@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../search/catalog.dart';
 import '../../core/widgets/glass_container.dart';
 import '../../core/models/track.dart';
 import '../../core/theme/app_theme.dart';
@@ -153,8 +154,6 @@ class _HomeTabState extends State<HomeTab> {
     }
   }
 
-
-
   String _getGreeting() {
     final hour = DateTime.now().hour;
     if (hour < 12) return 'Good Morning';
@@ -169,7 +168,9 @@ class _HomeTabState extends State<HomeTab> {
       color: VinandiTheme.gold,
       backgroundColor: VinandiTheme.darkBg,
       child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
           child: Column(
@@ -185,7 +186,9 @@ class _HomeTabState extends State<HomeTab> {
                       Text(
                         _getGreeting(),
                         style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onSurface.withValues(alpha: 0.7),
                           fontSize: 16,
                           fontWeight: FontWeight.w500,
                         ),
@@ -369,29 +372,18 @@ class _HomeTabState extends State<HomeTab> {
 
               // Dynamic Home Feed Sections (from yt_music)
               ..._dynamicSections.map((section) {
-                final contents = section['contents'] as List<dynamic>? ?? [];
-
-                // Filter only playable songs (must have videoId and title)
-                final playableTracks = contents
-                    .where((item) => item['videoId'] != null && item['title'] != null)
-                    .map<MusicTrack>((item) {
-                      final title = item['title'];
-                      final videoId = item['videoId'];
-                      final artistsList = item['artists'] as List<dynamic>? ?? [];
-                      final artistName = artistsList.isNotEmpty ? artistsList.first['name'] : 'Unknown Artist';
-                      final thumbnails = item['thumbnails'] as List<dynamic>? ?? [];
-                      final artUrl = thumbnails.isNotEmpty ? thumbnails.first['url'] : '';
-
-                      return MusicTrack(
-                        id: videoId,
-                        title: title,
-                        artist: artistName,
-                        url: 'https://youtube.com/watch?v=$videoId',
-                        artUrl: artUrl,
-                        isYouTube: true,
-                      );
-                    }).toList();
-
+                final playableTracks = _youtubeService.tracksFromMusicSections([
+                  section,
+                ]);
+                final pages = _youtubeService.collections([section]);
+                if (playableTracks.isEmpty && pages.isNotEmpty) {
+                  return _buildAlbumSection(
+                    title: section['title'] ?? 'Explore',
+                    albums: pages,
+                    isLoading: false,
+                    error: null,
+                  );
+                }
                 if (playableTracks.isEmpty) return const SizedBox.shrink();
 
                 return _buildTrackSection(
@@ -411,8 +403,10 @@ class _HomeTabState extends State<HomeTab> {
                   _playlistService.playlistsNotifier,
                 ]),
                 builder: (context, child) {
-                  final noFavorites = _playlistService.favoritesNotifier.value.isEmpty;
-                  final noPlaylists = _playlistService.playlistsNotifier.value.isEmpty;
+                  final noFavorites =
+                      _playlistService.favoritesNotifier.value.isEmpty;
+                  final noPlaylists =
+                      _playlistService.playlistsNotifier.value.isEmpty;
                   if (noFavorites && noPlaylists) {
                     return child!;
                   }
@@ -420,7 +414,9 @@ class _HomeTabState extends State<HomeTab> {
                 },
                 child: GlassContainer(
                   blur: 15,
-                  opacity: Theme.of(context).brightness == Brightness.dark ? 0.12 : 0.06,
+                  opacity: Theme.of(context).brightness == Brightness.dark
+                      ? 0.12
+                      : 0.06,
                   padding: const EdgeInsets.all(24),
                   borderRadius: BorderRadius.circular(24),
                   child: Column(
@@ -444,7 +440,9 @@ class _HomeTabState extends State<HomeTab> {
                         'Search YouTube Music to stream your favorite songs, or import local audio files from your device.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onSurface.withValues(alpha: 0.6),
                           fontSize: 14,
                         ),
                       ),
@@ -456,7 +454,10 @@ class _HomeTabState extends State<HomeTab> {
                         children: [
                           ElevatedButton.icon(
                             onPressed: widget.onNavigateToSearch,
-                            icon: const Icon(Icons.travel_explore_rounded, size: 18),
+                            icon: const Icon(
+                              Icons.travel_explore_rounded,
+                              size: 18,
+                            ),
                             label: const Text('YouTube Search'),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: VinandiTheme.pink,
@@ -464,12 +465,18 @@ class _HomeTabState extends State<HomeTab> {
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
                               ),
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 11,
+                              ),
                             ),
                           ),
                           ElevatedButton.icon(
                             onPressed: widget.onPickLocalAudio,
-                            icon: const Icon(Icons.folder_open_rounded, size: 18),
+                            icon: const Icon(
+                              Icons.folder_open_rounded,
+                              size: 18,
+                            ),
                             label: const Text('Import File'),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: VinandiTheme.teal,
@@ -477,7 +484,10 @@ class _HomeTabState extends State<HomeTab> {
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
                               ),
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 11,
+                              ),
                             ),
                           ),
                         ],
@@ -494,8 +504,6 @@ class _HomeTabState extends State<HomeTab> {
       ),
     );
   }
-
-
 
   Widget _buildTrackSection({
     required String title,
@@ -541,7 +549,9 @@ class _HomeTabState extends State<HomeTab> {
                   child: Text(
                     'Failed to load songs. Make sure you are connected to the internet.',
                     style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.7),
                       fontSize: 14,
                     ),
                   ),
@@ -565,7 +575,9 @@ class _HomeTabState extends State<HomeTab> {
               child: Text(
                 'No songs found.',
                 style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.7),
                   fontSize: 14,
                 ),
               ),
@@ -616,22 +628,31 @@ class _HomeTabState extends State<HomeTab> {
                                         ),
                                       );
                                     },
-                                    loadingBuilder: (context, child, loadingProgress) {
-                                      if (loadingProgress == null) return child;
-                                      return Container(
-                                        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05),
-                                        child: const Center(
-                                          child: SizedBox(
-                                            width: 20,
-                                            height: 20,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              valueColor: AlwaysStoppedAnimation<Color>(VinandiTheme.gold),
+                                    loadingBuilder:
+                                        (context, child, loadingProgress) {
+                                          if (loadingProgress == null) {
+                                            return child;
+                                          }
+                                          return Container(
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onSurface
+                                                .withValues(alpha: 0.05),
+                                            child: const Center(
+                                              child: SizedBox(
+                                                width: 20,
+                                                height: 20,
+                                                child: CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                  valueColor:
+                                                      AlwaysStoppedAnimation<
+                                                        Color
+                                                      >(VinandiTheme.gold),
+                                                ),
+                                              ),
                                             ),
-                                          ),
-                                        ),
-                                      );
-                                    },
+                                          );
+                                        },
                                   ),
                                 ),
                                 Positioned(
@@ -668,10 +689,9 @@ class _HomeTabState extends State<HomeTab> {
                           Text(
                             track.artist,
                             style: TextStyle(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurface
-                                  .withValues(alpha: 0.6),
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurface.withValues(alpha: 0.6),
                               fontSize: 11,
                             ),
                             maxLines: 1,
@@ -730,7 +750,9 @@ class _HomeTabState extends State<HomeTab> {
                   child: Text(
                     'Failed to load albums. Pull down to refresh.',
                     style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.7),
                       fontSize: 14,
                     ),
                   ),
@@ -753,7 +775,9 @@ class _HomeTabState extends State<HomeTab> {
               child: Text(
                 'No albums found.',
                 style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.7),
                   fontSize: 14,
                 ),
               ),
@@ -768,81 +792,88 @@ class _HomeTabState extends State<HomeTab> {
               itemCount: albums.length,
               itemBuilder: (context, index) {
                 final album = albums[index];
-                return Container(
-                  width: 135,
-                  margin: const EdgeInsets.only(right: 16),
-                  child: GlassContainer(
-                    blur: 15,
-                    opacity: 0.1,
-                    padding: const EdgeInsets.all(10),
-                    borderRadius: BorderRadius.circular(22),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(14),
-                            child: Image.network(
-                              album.artUrl,
-                              width: double.infinity,
-                              height: double.infinity,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) {
-                                return Container(
-                                  color: VinandiTheme.deepTeal,
-                                  child: const Center(
-                                    child: Icon(
-                                      Icons.album_rounded,
-                                      size: 34,
-                                      color: VinandiTheme.gold,
-                                    ),
-                                  ),
-                                );
-                              },
-                              loadingBuilder: (context, child, loadingProgress) {
-                                if (loadingProgress == null) return child;
-                                return Container(
-                                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05),
-                                  child: const Center(
-                                    child: SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
+                return GestureDetector(
+                  onTap: () =>
+                      openCatalog(context, album.title, {'browseId': album.id}),
+                  child: Container(
+                    width: 135,
+                    margin: const EdgeInsets.only(right: 16),
+                    child: GlassContainer(
+                      blur: 15,
+                      opacity: 0.1,
+                      padding: const EdgeInsets.all(10),
+                      borderRadius: BorderRadius.circular(22),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(14),
+                              child: Image.network(
+                                album.artUrl,
+                                width: double.infinity,
+                                height: double.infinity,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) {
+                                  return Container(
+                                    color: VinandiTheme.deepTeal,
+                                    child: const Center(
+                                      child: Icon(
+                                        Icons.album_rounded,
+                                        size: 34,
                                         color: VinandiTheme.gold,
                                       ),
                                     ),
-                                  ),
-                                );
-                              },
+                                  );
+                                },
+                                loadingBuilder:
+                                    (context, child, loadingProgress) {
+                                      if (loadingProgress == null) return child;
+                                      return Container(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurface
+                                            .withValues(alpha: 0.05),
+                                        child: const Center(
+                                          child: SizedBox(
+                                            width: 20,
+                                            height: 20,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: VinandiTheme.gold,
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          album.title,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurface,
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
+                          const SizedBox(height: 8),
+                          Text(
+                            album.title,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          album.artist,
-                          style: TextStyle(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurface
-                                .withValues(alpha: 0.6),
-                            fontSize: 11,
+                          const SizedBox(height: 2),
+                          Text(
+                            album.artist,
+                            style: TextStyle(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurface.withValues(alpha: 0.6),
+                              fontSize: 11,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -869,7 +900,9 @@ class _HomeTabState extends State<HomeTab> {
               child: Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(14),
-                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.05),
                 ),
               ),
             ),
@@ -879,7 +912,9 @@ class _HomeTabState extends State<HomeTab> {
               width: 90,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(4),
-                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05),
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.05),
               ),
             ),
             const SizedBox(height: 6),
@@ -888,7 +923,9 @@ class _HomeTabState extends State<HomeTab> {
               width: 60,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(4),
-                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.03),
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.03),
               ),
             ),
           ],
@@ -925,11 +962,7 @@ class _HomeTabState extends State<HomeTab> {
                 ),
                 boxShadow: NeoShadow.softLift,
               ),
-              child: Icon(
-                icon,
-                color: Colors.white,
-                size: 20,
-              ),
+              child: Icon(icon, color: Colors.white, size: 20),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -949,8 +982,6 @@ class _HomeTabState extends State<HomeTab> {
       ),
     );
   }
-
-
 
   Widget _buildQuickPicksCarousel() {
     if (_quickPicks.isEmpty) return const SizedBox.shrink();
@@ -1001,12 +1032,17 @@ class _HomeTabState extends State<HomeTab> {
                             width: double.infinity,
                             height: double.infinity,
                             fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) => Container(
-                              color: VinandiTheme.deepTeal,
-                              child: const Center(
-                                child: Icon(Icons.music_note, color: VinandiTheme.gold, size: 48),
-                              ),
-                            ),
+                            errorBuilder: (context, error, stackTrace) =>
+                                Container(
+                                  color: VinandiTheme.deepTeal,
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.music_note,
+                                      color: VinandiTheme.gold,
+                                      size: 48,
+                                    ),
+                                  ),
+                                ),
                           ),
                         ),
                         Container(
@@ -1029,7 +1065,11 @@ class _HomeTabState extends State<HomeTab> {
                                 shape: BoxShape.circle,
                                 color: VinandiTheme.gold.withValues(alpha: 0.9),
                               ),
-                              child: const Icon(Icons.volume_up, color: Colors.black, size: 16),
+                              child: const Icon(
+                                Icons.volume_up,
+                                color: Colors.black,
+                                size: 16,
+                              ),
                             ),
                           ),
                         Positioned(
@@ -1109,9 +1149,10 @@ class _HomeTabState extends State<HomeTab> {
                 return GestureDetector(
                   onTap: () {
                     if (speedDialList.isNotEmpty) {
-                      final randomSong = speedDialList[
-                        (DateTime.now().millisecondsSinceEpoch) % speedDialList.length
-                      ];
+                      final randomSong =
+                          speedDialList[(DateTime.now()
+                                  .millisecondsSinceEpoch) %
+                              speedDialList.length];
                       widget.onPlayTrack(randomSong);
                     }
                   },
@@ -1167,12 +1208,17 @@ class _HomeTabState extends State<HomeTab> {
                           width: 48,
                           height: 48,
                           fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) => Container(
-                            width: 48,
-                            height: 48,
-                            color: Colors.grey[900],
-                            child: const Icon(Icons.music_note, color: Colors.white54, size: 24),
-                          ),
+                          errorBuilder: (context, error, stackTrace) =>
+                              Container(
+                                width: 48,
+                                height: 48,
+                                color: Colors.grey[900],
+                                child: const Icon(
+                                  Icons.music_note,
+                                  color: Colors.white54,
+                                  size: 24,
+                                ),
+                              ),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -1184,7 +1230,9 @@ class _HomeTabState extends State<HomeTab> {
                             Text(
                               track.title,
                               style: TextStyle(
-                                color: isCurrent ? VinandiTheme.gold : Colors.white,
+                                color: isCurrent
+                                    ? VinandiTheme.gold
+                                    : Colors.white,
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
                               ),

@@ -1,176 +1,170 @@
+import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
-import 'package:permission_handler/permission_handler.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 import '../models/track.dart';
 
-class DownloadService {
-  static const _downloadDir = '/storage/emulated/0/Download/Vinandi';
-
-  /// Request MANAGE_EXTERNAL_STORAGE on Android 11+, or WRITE_EXTERNAL_STORAGE on older.
-  Future<bool> requestPermission() async {
-    if (!Platform.isAndroid) return true;
-
-    // On Android 11+ (API 30+), we need MANAGE_EXTERNAL_STORAGE
-    if (await Permission.manageExternalStorage.isGranted) return true;
-
-    // Try MANAGE_EXTERNAL_STORAGE first (Android 11+)
-    var status = await Permission.manageExternalStorage.request();
-    if (status.isGranted) return true;
-
-    // Fallback to legacy WRITE_EXTERNAL_STORAGE for older devices
-    status = await Permission.storage.request();
-    return status.isGranted;
+class DownloadService extends ChangeNotifier {
+  final progress = <String, double>{};
+  final failed = <String, MusicTrack>{};
+  final _clients = <String, YoutubeExplode>{};
+  final _cancelled = <String>{};
+  final active = <String, MusicTrack>{};
+  String get quality =>
+      Hive.box('SETTINGS').get('downloadQuality', defaultValue: 'High');
+  void setQuality(String value) {
+    Hive.box('SETTINGS').put('downloadQuality', value);
+    notifyListeners();
   }
 
-  Future<String> _getDownloadPath() async {
-    final dir = Directory(_downloadDir);
-    if (!await dir.exists()) {
-      await dir.create(recursive: true);
-    }
-    return dir.path;
+  Future<Directory> _directory() async {
+    final base = await getApplicationSupportDirectory();
+    return Directory('${base.path}/downloads').create(recursive: true);
   }
 
-  /// Triggers Android MediaScanner to index the file so it's visible in file managers.
-  Future<void> _scanFile(String filePath) async {
-    if (!Platform.isAndroid) return;
-    try {
-      // Send a media scan broadcast so the file appears in file managers & gallery apps
-      await Process.run('am', [
-        'broadcast',
-        '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE',
-        '-d', 'file://$filePath',
-      ]);
-      debugPrint('⬇️ [Download] MediaScanner triggered for: $filePath');
-    } catch (e) {
-      // Fallback: the file still exists, just might not be immediately visible
-      debugPrint('⬇️ [Download] MediaScanner fallback (file still saved): $e');
-    }
-  }
-
-  /// Extracts a YouTube video ID from a full URL.
-  String _extractVideoId(String url) {
-    try {
-      final uri = Uri.parse(url);
-      if (uri.host.contains('youtu.be')) {
-        return uri.pathSegments.isNotEmpty ? uri.pathSegments.last : url;
+  Future<void> importFiles() async {
+    final selection = await FilePicker.pickFiles(
+      type: FileType.audio,
+      allowMultiple: true,
+    );
+    if (selection == null) return;
+    final dir = await _directory();
+    for (final f in selection.files) {
+      if (f.path == null || f.name.contains('/') || f.name.contains('\\')) {
+        continue;
       }
-      final v = uri.queryParameters['v'];
-      if (v != null && v.isNotEmpty) return v;
-    } catch (_) {}
-    return url;
+      final target = File('${dir.path}/${f.name}');
+      if (await target.exists()) continue;
+      final temp = await File(f.path!).copy('${target.path}.part');
+      await temp.rename(target.path);
+    }
+    notifyListeners();
   }
 
-  Future<void> downloadTrack(MusicTrack track, {Function(double progress)? onProgress}) async {
-    if (!track.isYouTube) throw Exception('Only YouTube tracks can be downloaded currently');
+  void cancel(String id) {
+    if (!active.containsKey(id)) return;
+    _cancelled.add(id);
+    _clients[id]?.close();
+  }
 
-    final hasPermission = await requestPermission();
-    if (!hasPermission) throw Exception('Storage permission denied. Please grant "All files access" in app settings.');
-
-    final dirPath = await _getDownloadPath();
-
-    final videoId = _extractVideoId(track.url);
-    debugPrint('⬇️ [Download] Starting download for videoId: $videoId');
-    debugPrint('⬇️ [Download] Track URL: ${track.url}');
-    debugPrint('⬇️ [Download] Download path: $dirPath');
-
-    // Use a fresh YoutubeExplode instance per download (matches working playback pattern)
+  Future<void> downloadTrack(
+    MusicTrack track, {
+    Function(double)? onProgress,
+  }) async {
+    final id = track.id;
+    if (active.containsKey(id) || !track.isYouTube) return;
+    active[id] = track;
+    progress[id] = 0;
+    failed.remove(id);
     final yt = YoutubeExplode();
+    _clients[id] = yt;
+    notifyListeners();
+    File? temp;
     try {
-      debugPrint('⬇️ [Download] Fetching stream manifest...');
+      final dir = await _directory();
+      final key = sha256.convert(utf8.encode('youtube:$id')).toString();
+      final box = await Hive.openBox('DOWNLOADS');
+      final prior = box.get(key);
+      if (prior != null && await File(prior['url']).exists()) return;
       final manifest = await yt.videos.streams.getManifest(
-        videoId,
+        VideoId(track.url),
         requireWatchPage: true,
         ytClients: [YoutubeApiClient.androidVr],
       );
-
-      final sorted = manifest.audioOnly.sortByBitrate().toList();
-      debugPrint('⬇️ [Download] Found ${sorted.length} audio streams:');
-      for (final s in sorted) {
-        debugPrint('   ${s.bitrate.kiloBitsPerSecond}kbps - ${s.codec.mimeType} - ${s.size}');
+      final streams = manifest.audioOnly.sortByBitrate().toList();
+      final stream = switch (quality) {
+        'Low' => streams.last,
+        'Medium' => streams[(streams.length - 1) ~/ 2],
+        _ => streams.first,
+      };
+      final path = '${dir.path}/$key.${stream.container.name}';
+      temp = File('$path.part');
+      final sink = temp.openWrite();
+      var count = 0;
+      final total = stream.size.totalBytes;
+      try {
+        await sink.addStream(
+          yt.videos.streams.get(stream, 0, total).map((chunk) {
+            if (_cancelled.contains(id)) {
+              throw const FileSystemException('Cancelled');
+            }
+            count += chunk.length;
+            if (total > 0) {
+              progress[id] = (count / total).clamp(0, 1);
+              onProgress?.call(progress[id]!);
+              notifyListeners();
+            }
+            return chunk;
+          }),
+        );
+      } finally {
+        await sink.close();
       }
-
-      // Always use highest quality for downloads
-      final audioStreamInfo = sorted.isNotEmpty ? sorted.first : null;
-      if (audioStreamInfo == null) throw Exception('No audio stream found');
-
-      debugPrint('⬇️ [Download] Selected: ${audioStreamInfo.bitrate.kiloBitsPerSecond}kbps ${audioStreamInfo.codec.mimeType}');
-
-      final sanitizedTitle = track.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '');
-      final file = File('$dirPath/$sanitizedTitle.${audioStreamInfo.container.name}');
-
-      if (await file.exists()) {
-        throw Exception('File already downloaded');
+      if (_cancelled.contains(id)) return;
+      if (count == 0 || total > 0 && count != total) {
+        throw const FileSystemException('Incomplete file');
       }
-
-      debugPrint('⬇️ [Download] Target file: ${file.path}');
-      debugPrint('⬇️ [Download] Total size: ${audioStreamInfo.size.totalBytes} bytes');
-
-      final stream = yt.videos.streams.get(audioStreamInfo, 0, audioStreamInfo.size.totalBytes);
-      final fileStream = file.openWrite();
-
-      final totalBytes = audioStreamInfo.size.totalBytes;
-      int downloadedBytes = 0;
-
-      await for (final data in stream) {
-        downloadedBytes += data.length;
-        fileStream.add(data);
-        if (onProgress != null && totalBytes > 0) {
-          onProgress(downloadedBytes / totalBytes);
-        }
-      }
-
-      await fileStream.flush();
-      await fileStream.close();
-
-      // Trigger MediaScanner so the file shows up in the device's file manager
-      await _scanFile(file.path);
-
-      debugPrint('⬇️ [Download] ✅ Complete: ${file.path} ($downloadedBytes bytes written)');
-    } catch (e, st) {
-      debugPrint('⬇️ [Download] ❌ Failed: $e');
-      debugPrint('⬇️ [Download] Stack trace: $st');
-      rethrow;
+      await temp.rename(path);
+      await box.put(key, {
+        ...track.toJson(),
+        'id': path,
+        'url': path,
+        'isYouTube': false,
+        'provider': 'local',
+        'sourceId': id,
+        'shareUrl': track.url,
+      });
+    } catch (e) {
+      if (!_cancelled.contains(id)) failed[id] = track;
     } finally {
-      yt.close();
+      if (!_cancelled.remove(id)) yt.close();
+      _clients.remove(id);
+      active.remove(id);
+      progress.remove(id);
+      if (temp != null && await temp.exists()) await temp.delete();
+      notifyListeners();
     }
   }
 
   Future<List<MusicTrack>> getDownloadedTracks() async {
-    final dir = Directory(_downloadDir);
-    if (!await dir.exists()) return [];
-
-    final List<MusicTrack> tracks = [];
-    final files = dir.listSync();
-
-    for (var entity in files) {
-      if (entity is File) {
-        final path = entity.path;
-        if (path.endsWith('.m4a') || path.endsWith('.mp3') || path.endsWith('.webm')) {
-          final fileName = path.split(Platform.pathSeparator).last;
-          final title = fileName.substring(0, fileName.lastIndexOf('.'));
-          
-          tracks.add(MusicTrack(
-            id: path,
-            title: title,
-            artist: 'Local Download',
-            url: path,
-            artUrl: 'https://picsum.photos/300/300?random=${path.hashCode}',
-            isAsset: false,
-            isYouTube: false,
-          ));
-        }
-      }
+    final dir = await _directory();
+    final box = await Hive.openBox('DOWNLOADS');
+    final tracks = <MusicTrack>[];
+    await for (final file in dir.list(followLinks: false)) {
+      if (file is! File || file.path.endsWith('.part')) continue;
+      final name = file.uri.pathSegments.last;
+      final title = name.replaceFirst(RegExp(r'\.[^./]+$'), '');
+      final data = box.get(title);
+      tracks.add(
+        data == null
+            ? MusicTrack(
+                id: file.path,
+                title: title,
+                artist: 'Local download',
+                url: file.path,
+                artUrl: '',
+              )
+            : MusicTrack.fromJson({
+                ...Map<String, dynamic>.from(data),
+                'id': file.path,
+                'url': file.path,
+              }),
+      );
     }
     return tracks;
   }
 
   Future<void> deleteTrack(String path) async {
+    final dir = await _directory();
     final file = File(path);
-    if (await file.exists()) {
-      await file.delete();
-      // Also remove from MediaStore
-      await _scanFile(path);
-    }
+    if (file.parent.path != dir.path) throw ArgumentError('Outside downloads');
+    if (await file.exists()) await file.delete();
+    final box = await Hive.openBox('DOWNLOADS');
+    await box.delete(file.uri.pathSegments.last.split('.').first);
+    notifyListeners();
   }
 }

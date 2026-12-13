@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:math';
+import '../di/service_locator.dart';
+import '../services/playlist_service.dart';
 import '../theme/app_theme.dart';
 
 /// A dynamic mesh background using radial gradients
@@ -12,8 +14,16 @@ class MeshBackground extends StatefulWidget {
   State<MeshBackground> createState() => _MeshBackgroundState();
 }
 
-class _MeshBackgroundState extends State<MeshBackground> with SingleTickerProviderStateMixin {
+class _MeshBackgroundState extends State<MeshBackground>
+    with SingleTickerProviderStateMixin {
+  final speed = getIt<PlaylistService>().meshSpeed;
   late AnimationController _controller;
+  void updateSpeed() {
+    _controller.duration = Duration(
+      milliseconds: (10000 / speed.value).round(),
+    );
+    _controller.repeat(reverse: true);
+  }
 
   @override
   void initState() {
@@ -21,11 +31,14 @@ class _MeshBackgroundState extends State<MeshBackground> with SingleTickerProvid
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 10),
-    )..repeat(reverse: true);
+    );
+    speed.addListener(updateSpeed);
+    updateSpeed();
   }
 
   @override
   void dispose() {
+    speed.removeListener(updateSpeed);
     _controller.dispose();
     super.dispose();
   }
@@ -71,7 +84,7 @@ class _MeshBackgroundState extends State<MeshBackground> with SingleTickerProvid
                 child: Container(
                   decoration: BoxDecoration(
                     gradient: RadialGradient(
-                      center: Alignment(cos(t) * -0.7, sin(t + pi/4) * -0.6),
+                      center: Alignment(cos(t) * -0.7, sin(t + pi / 4) * -0.6),
                       radius: 1.3,
                       colors: [
                         VinandiTheme.pink.withValues(alpha: pinkOpacity),
@@ -86,7 +99,7 @@ class _MeshBackgroundState extends State<MeshBackground> with SingleTickerProvid
                 child: Container(
                   decoration: BoxDecoration(
                     gradient: RadialGradient(
-                      center: Alignment(cos(t + pi/2) * 0.6, sin(t) * 0.8),
+                      center: Alignment(cos(t + pi / 2) * 0.6, sin(t) * 0.8),
                       radius: 1.2,
                       colors: [
                         VinandiTheme.gold.withValues(alpha: goldOpacity),
@@ -101,7 +114,10 @@ class _MeshBackgroundState extends State<MeshBackground> with SingleTickerProvid
                 child: Container(
                   decoration: BoxDecoration(
                     gradient: RadialGradient(
-                      center: Alignment(sin(t + pi) * 0.5, cos(t - pi/2) * 0.9),
+                      center: Alignment(
+                        sin(t + pi) * 0.5,
+                        cos(t - pi / 2) * 0.9,
+                      ),
                       radius: 1.0,
                       colors: [
                         VinandiTheme.ivory.withValues(alpha: ivoryOpacity),
