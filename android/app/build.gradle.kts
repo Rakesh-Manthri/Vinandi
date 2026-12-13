@@ -1,8 +1,33 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val signingFile = rootProject.file("key.properties")
+val signingProperties = Properties().apply {
+    if (signingFile.isFile) signingFile.inputStream().use { load(it) }
+}
+val signingKeys = mapOf(
+    "storeFile" to "VINANDI_KEYSTORE",
+    "storePassword" to "VINANDI_STORE_PASSWORD",
+    "keyAlias" to "VINANDI_KEY_ALIAS",
+    "keyPassword" to "VINANDI_KEY_PASSWORD",
+)
+val productionSigning = signingFile.isFile ||
+    signingKeys.values.any { System.getenv(it) != null } ||
+    System.getenv("VINANDI_REQUIRE_PRODUCTION_SIGNING") == "true"
+
+fun signingValue(key: String): String {
+    val variable = signingKeys.getValue(key)
+    val value = System.getenv(variable) ?: signingProperties.getProperty(key)
+    if (value.isNullOrBlank()) {
+        throw GradleException("Missing release signing value: set $variable or $key in android/key.properties.")
+    }
+    return value
 }
 
 android {
@@ -30,16 +55,25 @@ android {
     }
 
     signingConfigs {
-        create("production") {
-            storeFile = System.getenv("VINANDI_KEYSTORE")?.let { file(it) }
-            storePassword = System.getenv("VINANDI_STORE_PASSWORD")
-            keyAlias = System.getenv("VINANDI_KEY_ALIAS")
-            keyPassword = System.getenv("VINANDI_KEY_PASSWORD")
+        if (productionSigning) {
+            create("production") {
+                storeFile = file(signingValue("storeFile")).also {
+                    if (!it.isFile) throw GradleException("Release keystore file not found: $it")
+                }
+                storePassword = signingValue("storePassword")
+                keyAlias = signingValue("keyAlias")
+                keyPassword = signingValue("keyPassword")
+            }
         }
     }
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("production")
+            signingConfig = if (productionSigning) {
+                signingConfigs.getByName("production")
+            } else {
+                logger.warn("No production keystore configured. Release builds use the debug key for testing only.")
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

@@ -105,7 +105,21 @@ lib/
 ### Platform Notes
 
 - **Equalizer & Loudness Enhancer**: Uses Android's native audio effects (`AndroidEqualizer` and `AndroidLoudnessEnhancer`). Non-Android platforms gracefully display an informational fallback in the Equalizer screen.
-- **Release Signing**: For local builds set `VINANDI_KEYSTORE` to the absolute release keystore path and supply `VINANDI_STORE_PASSWORD`, `VINANDI_KEY_ALIAS`, and `VINANDI_KEY_PASSWORD`. For GitHub Actions use the same three secrets plus `VINANDI_KEYSTORE_BASE64`. Push a matching version tag after testing the signed APK on Android. Keep the signing key backed up outside the repository.
+
+### Android release signing
+
+For local testing, run `flutter build apk --release --split-per-abi`. With no signing settings, Gradle signs the APKs with the local debug key. These APKs are for testing only. Android requires the same signing key for in-place upgrades.
+
+For production, supply the four environment variables below or create the ignored file `android/key.properties`. Environment variables take precedence. Gradle rejects incomplete settings and missing keystore files before packaging.
+
+| Environment variable | Property in `android/key.properties` |
+| --- | --- |
+| `VINANDI_KEYSTORE` | `storeFile` (absolute path or relative to `android/app`) |
+| `VINANDI_STORE_PASSWORD` | `storePassword` |
+| `VINANDI_KEY_ALIAS` | `keyAlias` |
+| `VINANDI_KEY_PASSWORD` | `keyPassword` |
+
+GitHub Actions requires `VINANDI_KEYSTORE_BASE64` and the three password and alias secrets for tagged releases. Keep the signing key backed up outside the repository.
 
 ---
 

@@ -15,6 +15,9 @@ jobs:
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - run: flutter build apk --debug
+      - name: Verify split release packaging without production credentials
+        if: github.event_name == 'pull_request'
+        run: flutter build apk --release --split-per-abi
   release:
     needs: verify
     if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
@@ -30,6 +33,7 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - name: Sign and checksum APKs
         env:
+          VINANDI_REQUIRE_PRODUCTION_SIGNING: 'true'
           VINANDI_KEYSTORE: ${{ runner.temp }}/vinandi.jks
           KEY: ${{ secrets.VINANDI_KEYSTORE_BASE64 }}
           VINANDI_STORE_PASSWORD: ${{ secrets.VINANDI_STORE_PASSWORD }}
@@ -39,7 +43,10 @@ jobs:
           set -eu
           version=$(awk '/^version:/ {print $2}' pubspec.yaml)
           test "$GITHUB_REF_NAME" = "v${version%+*}"
-          test -n "$KEY"
+          : "${KEY:?Missing VINANDI_KEYSTORE_BASE64}"
+          : "${VINANDI_STORE_PASSWORD:?Missing VINANDI_STORE_PASSWORD}"
+          : "${VINANDI_KEY_ALIAS:?Missing VINANDI_KEY_ALIAS}"
+          : "${VINANDI_KEY_PASSWORD:?Missing VINANDI_KEY_PASSWORD}"
           printf '%s' "$KEY" | base64 -d > "$VINANDI_KEYSTORE"
           mkdir dist
           flutter build apk --release
