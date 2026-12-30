@@ -31,6 +31,8 @@ Future<void> main() async {
 
   setupServiceLocator(handler);
   await getIt<PlaylistService>().init();
+  VinandiTheme.themeModeNotifier.value =
+      getIt<PlaylistService>().darkTheme ? ThemeMode.dark : ThemeMode.light;
 
   // Android only publishes EQ parameters after the first audio source loads.
   unawaited(handler.initAudioEffects());

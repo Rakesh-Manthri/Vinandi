@@ -26,6 +26,22 @@ class DownloadService extends ChangeNotifier {
     return Directory('${base.path}/downloads').create(recursive: true);
   }
 
+  String _key(String id) => sha256.convert(utf8.encode('youtube:$id')).toString();
+
+  Future<String?> localCopy(MusicTrack track) async {
+    if (!track.isYouTube) return null;
+    try {
+      final box = await Hive.openBox('DOWNLOADS');
+      for (final id in {track.id, track.sourceId}) {
+        final path = box.get(_key(id))?['url'] as String?;
+        if (path != null && await File(path).exists()) return path;
+      }
+    } catch (error) {
+      debugPrint('Could not check the download index: $error');
+    }
+    return null;
+  }
+
   Future<void> importFiles() async {
     final selection = await FilePicker.pickFiles(
       type: FileType.audio,
@@ -66,7 +82,7 @@ class DownloadService extends ChangeNotifier {
     File? temp;
     try {
       final dir = await _directory();
-      final key = sha256.convert(utf8.encode('youtube:$id')).toString();
+      final key = _key(id);
       final box = await Hive.openBox('DOWNLOADS');
       final prior = box.get(key);
       if (prior != null && await File(prior['url']).exists()) return;

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'saavn_link.dart';
 import '../../features/search/catalog.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:audio_service/audio_service.dart';
@@ -28,7 +29,6 @@ void showTrackContextMenu(BuildContext context, MusicTrack track) {
           // Give it small horizontal padding to create a floating glass card look
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
           child: GlassContainer(
-            blur: 20,
             opacity: isDark ? 0.1 : 0.5,
             shadows: NeoShadow.getLiquidGlassShadow(context),
             padding: const EdgeInsets.all(24),
@@ -72,6 +72,7 @@ void showTrackContextMenu(BuildContext context, MusicTrack track) {
                         borderRadius: BorderRadius.circular(14),
                         child: Image.network(
                           track.artUrl,
+                          cacheWidth: 144,
                           width: 56,
                           height: 56,
                           fit: BoxFit.cover,
@@ -134,6 +135,15 @@ void showTrackContextMenu(BuildContext context, MusicTrack track) {
                       );
                     },
                   ),
+                _buildContextTile(
+                  context,
+                  icon: Icons.open_in_new,
+                  title: 'Find on JioSaavn',
+                  onTap: () {
+                    Navigator.pop(context);
+                    openSaavn(parent, '${track.title} ${track.artist}');
+                  },
+                ),
                 if (track.artistId != null)
                   _buildContextTile(
                     context,
@@ -255,7 +265,6 @@ void _showAddToPlaylist(BuildContext context, MusicTrack track) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         child: GlassContainer(
-          blur: 20,
           opacity: isDark ? 0.1 : 0.5,
           shadows: NeoShadow.getLiquidGlassShadow(context),
           padding: const EdgeInsets.all(24),
@@ -383,17 +392,18 @@ Widget _buildContextTile(
                 Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.8),
           ),
           const SizedBox(width: 16),
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurface.withValues(alpha: 0.9),
+          Expanded(
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w500,
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.9),
+              ),
             ),
           ),
-          const Spacer(),
           Icon(
             Icons.chevron_right_rounded,
             size: 16,

@@ -16,6 +16,8 @@ class LibraryBackup {
   ];
   static const flags = [
     'autoplay',
+    'animatedBackground',
+    'darkTheme',
     'equalizerEnabled',
     'loudnessEnabled',
     'crossfade',
