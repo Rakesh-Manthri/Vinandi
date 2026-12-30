@@ -1,138 +1,104 @@
 import 'package:flutter/material.dart';
-import 'dart:math';
 import '../di/service_locator.dart';
 import '../services/playlist_service.dart';
-import '../theme/app_theme.dart';
 
-/// A dynamic mesh background using radial gradients
-class MeshBackground extends StatefulWidget {
-  final Widget child;
-
+/// Static by default. Only the gradient repaints when motion is requested.
+class MeshBackground extends StatelessWidget {
   const MeshBackground({super.key, required this.child});
 
+  final Widget child;
+
   @override
-  State<MeshBackground> createState() => _MeshBackgroundState();
+  Widget build(BuildContext context) {
+    final settings = getIt<PlaylistService>();
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        RepaintBoundary(
+          child: ValueListenableBuilder<bool>(
+            valueListenable: settings.animatedBackground,
+            builder: (_, enabled, _) {
+              if (reduced || !enabled) {
+                return CustomPaint(painter: _Wash(dark, null));
+              }
+              return ValueListenableBuilder<double>(
+                valueListenable: settings.meshSpeed,
+                builder: (_, speed, _) => _MovingWash(dark, speed),
+              );
+            },
+          ),
+        ),
+        child,
+      ],
+    );
+  }
 }
 
-class _MeshBackgroundState extends State<MeshBackground>
+class _MovingWash extends StatefulWidget {
+  const _MovingWash(this.dark, this.speed);
+  final bool dark;
+  final double speed;
+
+  @override
+  State<_MovingWash> createState() => _MovingWashState();
+}
+
+class _MovingWashState extends State<_MovingWash>
     with SingleTickerProviderStateMixin {
-  final speed = getIt<PlaylistService>().meshSpeed;
-  late AnimationController _controller;
-  void updateSpeed() {
-    _controller.duration = Duration(
-      milliseconds: (10000 / speed.value).round(),
-    );
-    _controller.repeat(reverse: true);
-  }
+  late final AnimationController controller = AnimationController(vsync: this);
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 10),
+    _animate();
+  }
+
+  void _animate() {
+    controller.repeat(
+      reverse: true,
+      period: Duration(milliseconds: (14000 / widget.speed.clamp(.1, 3)).round()),
     );
-    speed.addListener(updateSpeed);
-    updateSpeed();
+  }
+
+  @override
+  void didUpdateWidget(_MovingWash oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.speed != widget.speed) _animate();
   }
 
   @override
   void dispose() {
-    speed.removeListener(updateSpeed);
-    _controller.dispose();
+    controller.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final baseColor = isDark ? VinandiTheme.darkBg : VinandiTheme.lightBg;
-    final tealOpacity = isDark ? 0.35 : 0.15;
-    final goldOpacity = isDark ? 0.3 : 0.18;
-    final ivoryOpacity = isDark ? 0.15 : 0.25;
-    final pinkOpacity = isDark ? 0.25 : 0.12;
+  Widget build(BuildContext context) => CustomPaint(painter: _Wash(widget.dark, controller));
+}
 
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        // We use sine waves based on the animation value to gently move the gradient centers
-        final t = _controller.value * 2 * pi;
+class _Wash extends CustomPainter {
+  _Wash(this.dark, this.animation) : super(repaint: animation);
+  final bool dark;
+  final Animation<double>? animation;
 
-        return Container(
-          decoration: BoxDecoration(
-            color: baseColor, // Dynamic background color
-          ),
-          child: Stack(
-            children: [
-              // Teal blob from logo
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: Alignment(sin(t) * 0.8, cos(t) * -0.5),
-                      radius: 1.5,
-                      colors: [
-                        VinandiTheme.teal.withValues(alpha: tealOpacity),
-                        Colors.transparent,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              // Pink blob (Vibrant brand pink accent)
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: Alignment(cos(t) * -0.7, sin(t + pi / 4) * -0.6),
-                      radius: 1.3,
-                      colors: [
-                        VinandiTheme.pink.withValues(alpha: pinkOpacity),
-                        Colors.transparent,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              // Gold blob from logo
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: Alignment(cos(t + pi / 2) * 0.6, sin(t) * 0.8),
-                      radius: 1.2,
-                      colors: [
-                        VinandiTheme.gold.withValues(alpha: goldOpacity),
-                        Colors.transparent,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              // Ivory blob from logo (subtle glowing warmth)
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: Alignment(
-                        sin(t + pi) * 0.5,
-                        cos(t - pi / 2) * 0.9,
-                      ),
-                      radius: 1.0,
-                      colors: [
-                        VinandiTheme.ivory.withValues(alpha: ivoryOpacity),
-                        Colors.transparent,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              widget.child,
-            ],
-          ),
-        );
-      },
-      child: widget.child,
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = animation?.value ?? .25;
+    final rect = Offset.zero & size;
+    final gradient = LinearGradient(
+      begin: Alignment(-1 + t, -1),
+      end: Alignment(1 - t, 1),
+      colors: dark
+          ? const [Color(0xff193139), Color(0xff0f141b), Color(0xff211c21)]
+          : const [Color(0xffe4f3ef), Color(0xfffaf8f5), Color(0xfff6ece2)],
+      stops: const [0, .55, 1],
     );
+    canvas.drawRect(rect, Paint()..shader = gradient.createShader(rect));
   }
+
+  @override
+  bool shouldRepaint(_Wash oldDelegate) =>
+      oldDelegate.dark != dark || oldDelegate.animation != animation;
 }

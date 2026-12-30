@@ -42,6 +42,15 @@ class PlaylistService {
     'Regular',
   );
 
+  final animatedBackground = ValueNotifier(false);
+  bool get darkTheme => _settingsBox.get('darkTheme', defaultValue: true) as bool;
+  Future<void> setDarkTheme(bool value) => _settingsBox.put('darkTheme', value);
+
+  void setAnimatedBackground(bool value) {
+    animatedBackground.value = value;
+    _settingsBox.put('animatedBackground', value);
+  }
+
   final meshSpeed = ValueNotifier<double>(1);
   final crossfade = ValueNotifier<bool>(false);
   void setMeshSpeed(double value) {
@@ -61,6 +70,8 @@ class PlaylistService {
     _historyBox = await Hive.openBox('HISTORY');
     _searchHistoryBox = await Hive.openBox('SEARCH_HISTORY');
 
+    animatedBackground.value =
+        _settingsBox.get('animatedBackground', defaultValue: false) as bool;
     meshSpeed.value = _settingsBox.get('meshSpeed', defaultValue: 1.0);
     crossfade.value = _settingsBox.get('crossfade', defaultValue: false);
     _loadFavorites();
@@ -235,6 +246,24 @@ class PlaylistService {
     debugPrint('🎵 Playlist "$trimmedName" created (Hive)');
   }
 
+  Future<void> saveQueue(String name, Iterable<MusicTrack> tracks) async {
+    final key = name.trim();
+    if (key.isEmpty || _playlistsBox.containsKey(key)) {
+      throw const FormatException('Choose a new playlist name');
+    }
+    final seen = <String>{};
+    final songs = [
+      for (final track in tracks)
+        if (seen.add(track.id)) track.toJson(),
+    ];
+    if (songs.isEmpty) throw const FormatException('Queue is empty');
+    await _playlistsBox.put(key, {
+      'title': key,
+      'createdAt': DateTime.now().millisecondsSinceEpoch,
+      'songs': songs,
+    });
+  }
+
   Future<void> deletePlaylist(String name) async {
     await _playlistsBox.delete(name);
     debugPrint('🎵 Playlist "$name" deleted (Hive)');
@@ -311,27 +340,7 @@ class PlaylistService {
     debugPrint('🎵 History cleared (Hive)');
   }
 
-  List<MusicTrack> getKeepListening() {
-    try {
-      final items = _historyBox.values.whereType<Map>().toList();
-      items.sort((a, b) {
-        final timeA = a['lastPlayed'] as int? ?? 0;
-        final timeB = b['lastPlayed'] as int? ?? 0;
-        return timeB.compareTo(timeA); // Descending
-      });
-      return items
-          .map(
-            (item) => MusicTrack.fromJson(
-              Map<String, dynamic>.from(item['track'] as Map),
-            ),
-          )
-          .take(20) // Limit to top 20 recent
-          .toList();
-    } catch (e) {
-      debugPrint('Error getting Keep Listening: $e');
-      return [];
-    }
-  }
+  List<MusicTrack> getKeepListening() => historyNotifier.value.take(20).toList();
 
   List<MusicTrack> getFullHistory() {
     try {

@@ -144,7 +144,6 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
                     GestureDetector(
                       onTap: () => Navigator.pop(context),
                       child: GlassContainer(
-                        blur: 15,
                         opacity: 0.2,
                         padding: const EdgeInsets.all(12),
                         borderRadius: BorderRadius.circular(20),
@@ -191,7 +190,6 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
         child: Padding(
           padding: const EdgeInsets.all(32.0),
           child: GlassContainer(
-            blur: 20,
             opacity: isDark ? 0.08 : 0.05,
             padding: const EdgeInsets.all(28),
             borderRadius: BorderRadius.circular(28),
@@ -253,7 +251,6 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
         _buildSectionHeader('Loudness Enhancer', subTextColor),
         const SizedBox(height: 12),
         GlassContainer(
-          blur: 15,
           opacity: isDark ? 0.08 : 0.05,
           padding: const EdgeInsets.all(20),
           borderRadius: BorderRadius.circular(24),
@@ -334,7 +331,6 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
         _buildSectionHeader('Equalizer Bands', subTextColor),
         const SizedBox(height: 12),
         GlassContainer(
-          blur: 15,
           opacity: isDark ? 0.08 : 0.05,
           padding: const EdgeInsets.all(20),
           borderRadius: BorderRadius.circular(24),
@@ -410,7 +406,6 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
         GestureDetector(
           onTap: () => _showPresetsBottomSheet(context, textColor, subTextColor, isDark),
           child: GlassContainer(
-            blur: 10,
             opacity: isDark ? 0.08 : 0.12,
             borderWidth: 1.0,
             borderColor: VinandiTheme.gold.withValues(alpha: 0.3),
@@ -462,7 +457,6 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
       barrierColor: Colors.black.withValues(alpha: 0.4),
       builder: (context) {
         return GlassContainer(
-          blur: 25,
           opacity: isDark ? 0.15 : 0.6,
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(32),
@@ -509,7 +503,6 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
                         },
                         borderRadius: BorderRadius.circular(16),
                         child: GlassContainer(
-                          blur: 5,
                           opacity: isSelected 
                               ? (isDark ? 0.20 : 0.35) 
                               : (isDark ? 0.04 : 0.08),

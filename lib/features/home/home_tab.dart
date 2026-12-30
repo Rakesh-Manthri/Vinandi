@@ -4,7 +4,6 @@ import '../../core/widgets/glass_container.dart';
 import '../../core/models/track.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/track_context_menu.dart';
-import '../../core/theme/neo_shadow.dart';
 import '../../core/di/service_locator.dart';
 import '../../core/services/youtube_service.dart';
 import '../../core/services/playlist_service.dart';
@@ -44,7 +43,9 @@ class _HomeTabState extends State<HomeTab> {
   List<MusicTrack> _forgottenFavorites = [];
   List<MusicTrack> _similarRecommendations = [];
 
-  List<Map<String, dynamic>> _dynamicSections = [];
+  List<({String title, List<MusicTrack> tracks, List<MusicAlbum> albums})>
+      _dynamicSections = [];
+  int _loadId = 0;
   bool _isLoadingHighlights = true;
   bool _isLoadingFeed = true;
   String? _highlightsError;
@@ -76,6 +77,7 @@ class _HomeTabState extends State<HomeTab> {
 
   Future<void> _loadHomepageData() async {
     if (!mounted) return;
+    final loadId = ++_loadId;
     setState(() {
       _quickPicksController?.dispose();
       _quickPicksController = null;
@@ -101,7 +103,7 @@ class _HomeTabState extends State<HomeTab> {
         _youtubeService.getPopularAlbums(),
         _youtubeService.getTrendingSongs(),
       ]);
-      if (mounted) {
+      if (mounted && _loadId == loadId) {
         setState(() {
           _latestReleases = results[0] as List<MusicTrack>;
           _popularAlbums = results[1] as List<MusicAlbum>;
@@ -110,7 +112,7 @@ class _HomeTabState extends State<HomeTab> {
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && _loadId == loadId) {
         setState(() {
           _highlightsError = e.toString();
           _isLoadingHighlights = false;
@@ -118,11 +120,12 @@ class _HomeTabState extends State<HomeTab> {
       }
     }
 
+    if (!mounted || _loadId != loadId) return;
     try {
-      if (historyQuickPicks.isNotEmpty) {
-        final seedSong = historyQuickPicks.first;
-        final recs = await _youtubeService.getRecommendations(seedSong.id);
-        if (mounted) {
+      final seedSong = historyQuickPicks.where((t) => t.isYouTube).firstOrNull;
+      if (seedSong != null) {
+        final recs = await _youtubeService.getRecommendations(seedSong.sourceId);
+        if (mounted && _loadId == loadId) {
           setState(() {
             _similarRecommendations = recs.take(15).toList();
           });
@@ -132,20 +135,29 @@ class _HomeTabState extends State<HomeTab> {
       debugPrint('Error loading similar recommendations: $e');
     }
 
+    if (!mounted || _loadId != loadId) return;
     try {
       final feed = await _youtubeService.getHomeFeed();
-      if (mounted) {
+      if (mounted && _loadId == loadId) {
         setState(() {
           final rawSections = feed['sections'] as List<dynamic>? ?? [];
           _dynamicSections = rawSections
               .whereType<Map>()
-              .map((s) => Map<String, dynamic>.from(s))
+              .map((s) {
+                final section = Map<String, dynamic>.from(s);
+                final tracks = _youtubeService.tracksFromMusicSections([section]);
+                return (
+                  title: section['title']?.toString() ?? 'Explore',
+                  tracks: tracks,
+                  albums: tracks.isEmpty ? _youtubeService.collections([section]) : <MusicAlbum>[],
+                );
+              })
               .toList();
           _isLoadingFeed = false;
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && _loadId == loadId) {
         setState(() {
           _feedError = e.toString();
           _isLoadingFeed = false;
@@ -167,340 +179,253 @@ class _HomeTabState extends State<HomeTab> {
       onRefresh: _loadHomepageData,
       color: VinandiTheme.gold,
       backgroundColor: VinandiTheme.darkBg,
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(
-          parent: BouncingScrollPhysics(),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          Row(
             children: [
-              // Header Row
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _getGreeting(),
-                        style: TextStyle(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSurface.withValues(alpha: 0.7),
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Vinandi',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface,
-                          fontSize: 28,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      GestureDetector(
-                        onTap: widget.onPickLocalAudio,
-                        child: GlassContainer(
-                          blur: 15,
-                          opacity: 0.2,
-                          padding: const EdgeInsets.all(12),
-                          borderRadius: BorderRadius.circular(20),
-                          child: Icon(
-                            Icons.folder_open_rounded,
-                            color: Theme.of(context).iconTheme.color,
-                            size: 24,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      GestureDetector(
-                        onTap: widget.onNavigateToSearch,
-                        child: GlassContainer(
-                          blur: 15,
-                          opacity: 0.2,
-                          padding: const EdgeInsets.all(12),
-                          borderRadius: BorderRadius.circular(20),
-                          child: Icon(
-                            Icons.search,
-                            color: Theme.of(context).iconTheme.color,
-                            size: 24,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 32),
-
-              // Shortcut Grid (2x2)
-              GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 16,
-                childAspectRatio: 2.2,
-                children: [
-                  _buildShortcutCard(
-                    context: context,
-                    title: 'Local Import',
-                    icon: Icons.add_to_photos_rounded,
-                    onTap: widget.onPickLocalAudio,
-                    startColor: VinandiTheme.gold,
-                    endColor: VinandiTheme.offWhite,
-                  ),
-                  _buildShortcutCard(
-                    context: context,
-                    title: 'Playlists',
-                    icon: Icons.playlist_play_rounded,
-                    onTap: widget.onNavigateToPlaylists,
-                    startColor: VinandiTheme.teal,
-                    endColor: VinandiTheme.gold,
-                  ),
-                  _buildShortcutCard(
-                    context: context,
-                    title: 'Favorites',
-                    icon: Icons.favorite_rounded,
-                    onTap: widget.onNavigateToFavorites,
-                    startColor: const Color(0xFF1B2329),
-                    endColor: VinandiTheme.gold,
-                  ),
-                  _buildShortcutCard(
-                    context: context,
-                    title: 'History',
-                    icon: Icons.history_rounded,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => HistoryScreen(
-                            onPlayTrack: widget.onPlayTrack,
-                            currentTrack: widget.currentTrack,
-                          ),
-                        ),
-                      );
-                    },
-                    startColor: VinandiTheme.deepTeal,
-                    endColor: VinandiTheme.teal,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-
-              // Quick Picks Hero Carousel
-              _buildQuickPicksCarousel(),
-
-              // Speed Dial Section
-              _buildSpeedDialSection(),
-
-              _buildTrackSection(
-                title: 'Latest Releases',
-                tracks: _latestReleases,
-                isLoading: _isLoadingHighlights,
-                error: _highlightsError,
-              ),
-
-              _buildAlbumSection(
-                title: 'Popular Albums',
-                albums: _popularAlbums,
-                isLoading: _isLoadingHighlights,
-                error: _highlightsError,
-              ),
-
-              _buildTrackSection(
-                title: 'Popular Songs',
-                tracks: _popularSongs,
-                isLoading: _isLoadingHighlights,
-                error: _highlightsError,
-              ),
-
-              // Keep Listening (only if history exists)
-              if (_keepListening.isNotEmpty)
-                _buildTrackSection(
-                  title: 'Keep Listening',
-                  tracks: _keepListening,
-                  isLoading: false,
-                  error: null,
-                ),
-
-              // Forgotten Favorites (only if history exists)
-              if (_forgottenFavorites.isNotEmpty)
-                _buildTrackSection(
-                  title: 'Forgotten Favorites',
-                  tracks: _forgottenFavorites,
-                  isLoading: false,
-                  error: null,
-                ),
-
-              // Similar Recommendations
-              if (_similarRecommendations.isNotEmpty)
-                _buildTrackSection(
-                  title: 'Similar Recommendations',
-                  tracks: _similarRecommendations,
-                  isLoading: false,
-                  error: null,
-                ),
-
-              // Loading Feed State
-              if (_isLoadingFeed)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 32),
-                  child: Center(
-                    child: CircularProgressIndicator(color: VinandiTheme.gold),
-                  ),
-                ),
-
-              if (_feedError != null)
-                Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    'Error loading feed: $_feedError',
-                    style: const TextStyle(color: Colors.redAccent),
-                  ),
-                ),
-
-              // Dynamic Home Feed Sections (from yt_music)
-              ..._dynamicSections.map((section) {
-                final playableTracks = _youtubeService.tracksFromMusicSections([
-                  section,
-                ]);
-                final pages = _youtubeService.collections([section]);
-                if (playableTracks.isEmpty && pages.isNotEmpty) {
-                  return _buildAlbumSection(
-                    title: section['title'] ?? 'Explore',
-                    albums: pages,
-                    isLoading: false,
-                    error: null,
-                  );
-                }
-                if (playableTracks.isEmpty) return const SizedBox.shrink();
-
-                return _buildTrackSection(
-                  title: section['title'] ?? 'Section',
-                  tracks: playableTracks,
-                  isLoading: false,
-                  error: null,
-                );
-              }),
-
-              const SizedBox(height: 32),
-
-              // Welcome / Empty State CTA (only show when not playing and no playlist data)
-              AnimatedBuilder(
-                animation: Listenable.merge([
-                  _playlistService.favoritesNotifier,
-                  _playlistService.playlistsNotifier,
-                ]),
-                builder: (context, child) {
-                  final noFavorites =
-                      _playlistService.favoritesNotifier.value.isEmpty;
-                  final noPlaylists =
-                      _playlistService.playlistsNotifier.value.isEmpty;
-                  if (noFavorites && noPlaylists) {
-                    return child!;
-                  }
-                  return const SizedBox.shrink();
-                },
-                child: GlassContainer(
-                  blur: 15,
-                  opacity: Theme.of(context).brightness == Brightness.dark
-                      ? 0.12
-                      : 0.06,
-                  padding: const EdgeInsets.all(24),
-                  borderRadius: BorderRadius.circular(24),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.music_note_rounded,
-                        size: 48,
-                        color: VinandiTheme.teal,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Welcome to Vinandi',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Search YouTube Music to stream your favorite songs, or import local audio files from your device.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSurface.withValues(alpha: 0.6),
-                          fontSize: 14,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: 12,
-                        runSpacing: 10,
-                        children: [
-                          ElevatedButton.icon(
-                            onPressed: widget.onNavigateToSearch,
-                            icon: const Icon(
-                              Icons.travel_explore_rounded,
-                              size: 18,
-                            ),
-                            label: const Text('YouTube Search'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: VinandiTheme.pink,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 11,
-                              ),
-                            ),
-                          ),
-                          ElevatedButton.icon(
-                            onPressed: widget.onPickLocalAudio,
-                            icon: const Icon(
-                              Icons.folder_open_rounded,
-                              size: 18,
-                            ),
-                            label: const Text('Import File'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: VinandiTheme.teal,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 11,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_getGreeting(), style: Theme.of(context).textTheme.labelLarge),
+                    Text('Vinandi', style: Theme.of(context).textTheme.headlineMedium),
+                  ],
                 ),
               ),
-
-              const SizedBox(height: 24),
+              IconButton.filledTonal(
+                onPressed: widget.onNavigateToSearch,
+                tooltip: 'Search music',
+                icon: const Icon(Icons.search_rounded),
+              ),
             ],
           ),
-        ),
+          const SizedBox(height: 20),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final count = constraints.maxWidth >= 620 ? 4 : 2;
+              final width = (constraints.maxWidth - (count - 1) * 10) / count;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  _shortcut(width, 'Favorites', Icons.favorite_rounded, widget.onNavigateToFavorites),
+                  _shortcut(width, 'Playlists', Icons.library_music_outlined, widget.onNavigateToPlaylists),
+                  _shortcut(width, 'History', Icons.history_rounded, () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => HistoryScreen(
+                          onPlayTrack: widget.onPlayTrack,
+                          currentTrack: widget.currentTrack,
+                        ),
+                      ),
+                    );
+                  }),
+                  _shortcut(width, 'Import', Icons.file_upload_outlined, widget.onPickLocalAudio),
+                ],
+              );
+            },
+          ),
+
+          // Quick Picks Hero Carousel
+          _buildQuickPicksCarousel(),
+
+          // Speed Dial Section
+          _buildSpeedDialSection(),
+
+          _buildTrackSection(
+            title: 'Latest Releases',
+            tracks: _latestReleases,
+            isLoading: _isLoadingHighlights,
+            error: _highlightsError,
+          ),
+
+          _buildAlbumSection(
+            title: 'Popular Albums',
+            albums: _popularAlbums,
+            isLoading: _isLoadingHighlights,
+            error: _highlightsError,
+          ),
+
+          _buildTrackSection(
+            title: 'Popular Songs',
+            tracks: _popularSongs,
+            isLoading: _isLoadingHighlights,
+            error: _highlightsError,
+          ),
+
+          // Keep Listening (only if history exists)
+          if (_keepListening.isNotEmpty)
+            _buildTrackSection(
+              title: 'Keep Listening',
+              tracks: _keepListening,
+              isLoading: false,
+              error: null,
+            ),
+
+          // Forgotten Favorites (only if history exists)
+          if (_forgottenFavorites.isNotEmpty)
+            _buildTrackSection(
+              title: 'Forgotten Favorites',
+              tracks: _forgottenFavorites,
+              isLoading: false,
+              error: null,
+            ),
+
+          // Similar Recommendations
+          if (_similarRecommendations.isNotEmpty)
+            _buildTrackSection(
+              title: 'Similar Recommendations',
+              tracks: _similarRecommendations,
+              isLoading: false,
+              error: null,
+            ),
+
+          // Loading Feed State
+          if (_isLoadingFeed)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 32),
+              child: Center(
+                child: CircularProgressIndicator(color: VinandiTheme.gold),
+              ),
+            ),
+
+          if (_feedError != null)
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                'Couldn’t refresh the feed. Pull down to try again.',
+                style: const TextStyle(color: Colors.redAccent),
+              ),
+            ),
+
+          // Dynamic Home Feed Sections (from yt_music)
+          ..._dynamicSections.map((section) {
+            final playableTracks = section.tracks;
+            final pages = section.albums;
+            if (playableTracks.isEmpty && pages.isNotEmpty) {
+              return _buildAlbumSection(
+                title: section.title,
+                albums: pages,
+                isLoading: false,
+                error: null,
+              );
+            }
+            if (playableTracks.isEmpty) return const SizedBox.shrink();
+
+            return _buildTrackSection(
+              title: section.title,
+              tracks: playableTracks,
+              isLoading: false,
+              error: null,
+            );
+          }),
+
+          const SizedBox(height: 32),
+
+          // Welcome / Empty State CTA (only show when not playing and no playlist data)
+          AnimatedBuilder(
+            animation: Listenable.merge([
+              _playlistService.favoritesNotifier,
+              _playlistService.playlistsNotifier,
+            ]),
+            builder: (context, child) {
+              final noFavorites =
+                  _playlistService.favoritesNotifier.value.isEmpty;
+              final noPlaylists =
+                  _playlistService.playlistsNotifier.value.isEmpty;
+              if (noFavorites && noPlaylists) {
+                return child!;
+              }
+              return const SizedBox.shrink();
+            },
+            child: GlassContainer(
+              opacity: Theme.of(context).brightness == Brightness.dark
+                  ? 0.12
+                  : 0.06,
+              padding: const EdgeInsets.all(24),
+              borderRadius: BorderRadius.circular(24),
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.music_note_rounded,
+                    size: 48,
+                    color: VinandiTheme.teal,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Welcome to Vinandi',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Search YouTube Music to stream your favorite songs, or import local audio files from your device.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.6),
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: [
+                      ElevatedButton.icon(
+                        onPressed: widget.onNavigateToSearch,
+                        icon: const Icon(
+                          Icons.travel_explore_rounded,
+                          size: 18,
+                        ),
+                        label: const Text('YouTube Search'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: VinandiTheme.pink,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 11,
+                          ),
+                        ),
+                      ),
+                      ElevatedButton.icon(
+                        onPressed: widget.onPickLocalAudio,
+                        icon: const Icon(
+                          Icons.folder_open_rounded,
+                          size: 18,
+                        ),
+                        label: const Text('Import File'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: VinandiTheme.teal,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 11,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+        ],
       ),
     );
   }
@@ -538,7 +463,6 @@ class _HomeTabState extends State<HomeTab> {
           )
         else if (error != null)
           GlassContainer(
-            blur: 15,
             opacity: 0.08,
             padding: const EdgeInsets.all(24),
             borderRadius: BorderRadius.circular(20),
@@ -567,7 +491,6 @@ class _HomeTabState extends State<HomeTab> {
           )
         else if (tracks.isEmpty)
           GlassContainer(
-            blur: 15,
             opacity: 0.08,
             padding: const EdgeInsets.all(24),
             borderRadius: BorderRadius.circular(20),
@@ -599,7 +522,6 @@ class _HomeTabState extends State<HomeTab> {
                     onTap: () => widget.onPlayTrack(track),
                     onLongPress: () => showTrackContextMenu(context, track),
                     child: GlassContainer(
-                      blur: 15,
                       opacity: 0.1,
                       padding: const EdgeInsets.all(10),
                       borderRadius: BorderRadius.circular(22),
@@ -613,6 +535,7 @@ class _HomeTabState extends State<HomeTab> {
                                   borderRadius: BorderRadius.circular(14),
                                   child: Image.network(
                                     track.artUrl,
+                                    cacheWidth: 384,
                                     width: double.infinity,
                                     height: double.infinity,
                                     fit: BoxFit.cover,
@@ -628,31 +551,6 @@ class _HomeTabState extends State<HomeTab> {
                                         ),
                                       );
                                     },
-                                    loadingBuilder:
-                                        (context, child, loadingProgress) {
-                                          if (loadingProgress == null) {
-                                            return child;
-                                          }
-                                          return Container(
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurface
-                                                .withValues(alpha: 0.05),
-                                            child: const Center(
-                                              child: SizedBox(
-                                                width: 20,
-                                                height: 20,
-                                                child: CircularProgressIndicator(
-                                                  strokeWidth: 2,
-                                                  valueColor:
-                                                      AlwaysStoppedAnimation<
-                                                        Color
-                                                      >(VinandiTheme.gold),
-                                                ),
-                                              ),
-                                            ),
-                                          );
-                                        },
                                   ),
                                 ),
                                 Positioned(
@@ -740,7 +638,6 @@ class _HomeTabState extends State<HomeTab> {
           )
         else if (error != null)
           GlassContainer(
-            blur: 15,
             opacity: 0.08,
             padding: const EdgeInsets.all(24),
             borderRadius: BorderRadius.circular(20),
@@ -767,7 +664,6 @@ class _HomeTabState extends State<HomeTab> {
           )
         else if (albums.isEmpty)
           GlassContainer(
-            blur: 15,
             opacity: 0.08,
             padding: const EdgeInsets.all(24),
             borderRadius: BorderRadius.circular(20),
@@ -799,7 +695,6 @@ class _HomeTabState extends State<HomeTab> {
                     width: 135,
                     margin: const EdgeInsets.only(right: 16),
                     child: GlassContainer(
-                      blur: 15,
                       opacity: 0.1,
                       padding: const EdgeInsets.all(10),
                       borderRadius: BorderRadius.circular(22),
@@ -811,6 +706,7 @@ class _HomeTabState extends State<HomeTab> {
                               borderRadius: BorderRadius.circular(14),
                               child: Image.network(
                                 album.artUrl,
+                                cacheWidth: 384,
                                 width: double.infinity,
                                 height: double.infinity,
                                 fit: BoxFit.cover,
@@ -826,26 +722,6 @@ class _HomeTabState extends State<HomeTab> {
                                     ),
                                   );
                                 },
-                                loadingBuilder:
-                                    (context, child, loadingProgress) {
-                                      if (loadingProgress == null) return child;
-                                      return Container(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurface
-                                            .withValues(alpha: 0.05),
-                                        child: const Center(
-                                          child: SizedBox(
-                                            width: 20,
-                                            height: 20,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              color: VinandiTheme.gold,
-                                            ),
-                                          ),
-                                        ),
-                                      );
-                                    },
                               ),
                             ),
                           ),
@@ -889,7 +765,6 @@ class _HomeTabState extends State<HomeTab> {
       width: 135,
       margin: const EdgeInsets.only(right: 16),
       child: GlassContainer(
-        blur: 15,
         opacity: 0.06,
         padding: const EdgeInsets.all(10),
         borderRadius: BorderRadius.circular(22),
@@ -934,50 +809,29 @@ class _HomeTabState extends State<HomeTab> {
     );
   }
 
-  Widget _buildShortcutCard({
-    required BuildContext context,
-    required String title,
-    required IconData icon,
-    required VoidCallback onTap,
-    required Color startColor,
-    required Color endColor,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: GlassContainer(
-        blur: 15,
-        opacity: 0.12,
-        padding: const EdgeInsets.all(12),
-        borderRadius: BorderRadius.circular(20),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [startColor, endColor],
+  Widget _shortcut(double width, String title, IconData icon, VoidCallback onTap) {
+    final colors = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: width,
+      child: Material(
+        color: colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
+            child: Row(
+              children: [
+                Icon(icon, color: colors.primary, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(title, style: Theme.of(context).textTheme.titleSmall,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
-                boxShadow: NeoShadow.softLift,
-              ),
-              child: Icon(icon, color: Colors.white, size: 20),
+              ],
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                title,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -1017,7 +871,6 @@ class _HomeTabState extends State<HomeTab> {
                   onTap: () => widget.onPlayTrack(track),
                   onLongPress: () => showTrackContextMenu(context, track),
                   child: GlassContainer(
-                    blur: 15,
                     opacity: isCurrent ? 0.22 : 0.12,
                     padding: const EdgeInsets.all(12),
                     borderRadius: BorderRadius.circular(24),
@@ -1029,6 +882,7 @@ class _HomeTabState extends State<HomeTab> {
                           borderRadius: BorderRadius.circular(16),
                           child: Image.network(
                             track.artUrl,
+                            cacheWidth: 720,
                             width: double.infinity,
                             height: double.infinity,
                             fit: BoxFit.cover,
@@ -1141,7 +995,7 @@ class _HomeTabState extends State<HomeTab> {
               crossAxisCount: 3,
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
-              childAspectRatio: 0.62,
+              childAspectRatio: 0.38,
             ),
             itemCount: totalItems,
             itemBuilder: (context, index) {
@@ -1157,7 +1011,6 @@ class _HomeTabState extends State<HomeTab> {
                     }
                   },
                   child: GlassContainer(
-                    blur: 15,
                     opacity: 0.15,
                     padding: const EdgeInsets.all(8),
                     borderRadius: BorderRadius.circular(16),
@@ -1193,7 +1046,6 @@ class _HomeTabState extends State<HomeTab> {
                 onTap: () => widget.onPlayTrack(track),
                 onLongPress: () => showTrackContextMenu(context, track),
                 child: GlassContainer(
-                  blur: 15,
                   opacity: isCurrent ? 0.22 : 0.08,
                   padding: const EdgeInsets.all(8),
                   borderRadius: BorderRadius.circular(16),
@@ -1205,6 +1057,7 @@ class _HomeTabState extends State<HomeTab> {
                         borderRadius: BorderRadius.circular(10),
                         child: Image.network(
                           track.artUrl,
+                          cacheWidth: 144,
                           width: 48,
                           height: 48,
                           fit: BoxFit.cover,
@@ -1232,7 +1085,7 @@ class _HomeTabState extends State<HomeTab> {
                               style: TextStyle(
                                 color: isCurrent
                                     ? VinandiTheme.gold
-                                    : Colors.white,
+                                    : Theme.of(context).colorScheme.onSurface,
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -1242,9 +1095,9 @@ class _HomeTabState extends State<HomeTab> {
                             const SizedBox(height: 2),
                             Text(
                               track.artist,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 10,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                fontSize: 12,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

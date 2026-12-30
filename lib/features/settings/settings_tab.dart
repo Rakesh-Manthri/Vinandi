@@ -106,12 +106,13 @@ class _SettingsTabState extends State<SettingsTab> {
   }
 
   final settings = getIt<PlaylistService>();
+  late final Future<PackageInfo> _info = PackageInfo.fromPlatform();
 
   @override
   Widget build(BuildContext context) {
     final textColor = Theme.of(context).colorScheme.onSurface;
     final subTextColor = textColor.withValues(alpha: 0.6);
-    final mutedTextColor = textColor.withValues(alpha: 0.38);
+    final mutedTextColor = textColor.withValues(alpha: 0.68);
     final iconColor = textColor.withValues(alpha: 0.85);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -137,11 +138,13 @@ class _SettingsTabState extends State<SettingsTab> {
                 _buildHeader('Appearance & Theme', subTextColor),
                 const SizedBox(height: 12),
                 _buildSwitchSetting(
-                  title: 'Dark Theme Mode',
+                  title: 'Dark mode',
                   subtitle: 'Switch between light and dark themes',
                   value: isDark,
                   onChanged: (val) {
-                    VinandiTheme.toggleTheme();
+                    settings.setDarkTheme(val);
+                    VinandiTheme.themeModeNotifier.value =
+                        val ? ThemeMode.dark : ThemeMode.light;
                   },
                   icon: Icons.dark_mode_rounded,
                   textColor: textColor,
@@ -150,9 +153,21 @@ class _SettingsTabState extends State<SettingsTab> {
                   isDark: isDark,
                 ),
                 const SizedBox(height: 12),
-                _buildSliderSetting(
-                  title: 'Mesh Gradient Speed',
-                  subtitle: 'Speed factor of floating mesh colors',
+                _buildSwitchSetting(
+                  title: 'Animate background',
+                  subtitle: 'Leave off to reduce battery use',
+                  value: settings.animatedBackground.value,
+                  onChanged: (val) => setState(() => settings.setAnimatedBackground(val)),
+                  icon: Icons.gradient_rounded,
+                  textColor: textColor,
+                  subTextColor: mutedTextColor,
+                  iconColor: iconColor,
+                  isDark: isDark,
+                ),
+                if (settings.animatedBackground.value)
+                  _buildSliderSetting(
+                  title: 'Animation speed',
+                  subtitle: 'Follows your device’s reduced motion setting',
                   value: settings.meshSpeed.value,
                   min: 0.1,
                   max: 3.0,
@@ -174,7 +189,7 @@ class _SettingsTabState extends State<SettingsTab> {
                 ),
                 const SizedBox(height: 12),
                 _buildClickableSetting(
-                  title: 'Equalizer Support',
+                  title: 'Equalizer',
                   subtitle: 'Enable custom frequencies and gains',
                   onTap: () {
                     Navigator.push(
@@ -310,16 +325,18 @@ class _SettingsTabState extends State<SettingsTab> {
                 ),
                 _buildHeader('General Info', subTextColor),
                 const SizedBox(height: 12),
-                _buildInfoCard(
-                  title: 'Vinandi Player',
-                  version: 'v1.1.0',
-                  description:
-                      'A hardware-accelerated, glassmorphic music player built with Flutter.',
-                  icon: Icons.info_outline_rounded,
-                  textColor: textColor,
-                  subTextColor: mutedTextColor,
-                  descriptionColor: subTextColor,
-                  iconColor: iconColor,
+                FutureBuilder<PackageInfo>(
+                  future: _info,
+                  builder: (_, info) => _buildInfoCard(
+                    title: 'Vinandi',
+                    version: info.hasData ? 'v${info.data!.version}' : '',
+                    description: 'Streaming and offline music, together in one library.',
+                    icon: Icons.info_outline_rounded,
+                    textColor: textColor,
+                    subTextColor: mutedTextColor,
+                    descriptionColor: subTextColor,
+                    iconColor: iconColor,
+                  ),
                 ),
               ],
             ),
@@ -353,7 +370,6 @@ class _SettingsTabState extends State<SettingsTab> {
     required bool isDark,
   }) {
     return GlassContainer(
-      blur: 15,
       opacity: isDark ? 0.08 : 0.05,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       borderRadius: BorderRadius.circular(20),
@@ -415,7 +431,6 @@ class _SettingsTabState extends State<SettingsTab> {
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: GlassContainer(
-        blur: 15,
         opacity: isDark ? 0.08 : 0.05,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         borderRadius: BorderRadius.circular(20),
@@ -470,7 +485,6 @@ class _SettingsTabState extends State<SettingsTab> {
     required bool isDark,
   }) {
     return GlassContainer(
-      blur: 15,
       opacity: isDark ? 0.08 : 0.05,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       borderRadius: BorderRadius.circular(20),
@@ -542,7 +556,6 @@ class _SettingsTabState extends State<SettingsTab> {
     required Color iconColor,
   }) {
     return GlassContainer(
-      blur: 15,
       opacity: Theme.of(context).brightness == Brightness.dark ? 0.08 : 0.05,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       borderRadius: BorderRadius.circular(20),
@@ -614,7 +627,6 @@ class _SettingsTabState extends State<SettingsTab> {
     required Color iconColor,
   }) {
     return GlassContainer(
-      blur: 15,
       opacity: Theme.of(context).brightness == Brightness.dark ? 0.08 : 0.05,
       padding: const EdgeInsets.all(16),
       borderRadius: BorderRadius.circular(24),

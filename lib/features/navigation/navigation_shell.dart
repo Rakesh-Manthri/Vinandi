@@ -1,14 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:just_audio/just_audio.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../core/services/backup.dart';
 
 import '../../core/widgets/mesh_background.dart';
-import '../../core/widgets/glass_container.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/di/service_locator.dart';
 import '../../core/services/audio_handler.dart';
 import '../../core/models/track.dart';
@@ -152,7 +149,8 @@ class _NavigationShellState extends State<NavigationShell> {
   }
 
   void _showNowPlayingScreen() {
-    if (_currentTrack == null) return;
+    final current = _currentTrack;
+    if (current == null) return;
 
     showModalBottomSheet(
       context: context,
@@ -165,7 +163,7 @@ class _NavigationShellState extends State<NavigationShell> {
             stream: _audioHandler.mediaItem,
             builder: (context, item) => NowPlayingScreen(
               player: _audioHandler.player,
-              track: item.data?.toMusicTrack() ?? _currentTrack!,
+              track: item.data?.toMusicTrack() ?? current,
               positionDataStream: _positionDataStream,
             ),
           ),
@@ -188,168 +186,72 @@ class _NavigationShellState extends State<NavigationShell> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomPadding = MediaQuery.of(context).padding.bottom;
-    final double clearance =
-        (_currentTrack != null ? 120.0 : 64.0) +
-        (bottomPadding > 0 ? bottomPadding - 20.0 : 0.0);
-
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final destinations = <Widget>[
+      HomeTab(
+        onPickLocalAudio: _pickLocalAudio,
+        onPlayTrack: _playTrack,
+        currentTrack: _currentTrack,
+        onNavigateToSearch: () => _select(1),
+        onNavigateToPlaylists: () => _select(2),
+        onNavigateToFavorites: _navigateToFavorites,
+      ),
+      SearchTab(onPlayTrack: _playTrack, currentTrack: _currentTrack),
+      const PlaylistsTab(),
+      const SettingsTab(),
+    ];
     return Scaffold(
       body: MeshBackground(
         child: SafeArea(
           bottom: false,
-          child: Stack(
+          child: IndexedStack(
+            index: _currentIndex,
             children: [
-              // Main Tab View Stack
-              Positioned.fill(
-                child: Padding(
-                  padding: EdgeInsets.only(bottom: clearance),
-                  child: IndexedStack(
-                    index: _currentIndex,
-                    children: [
-                      HomeTab(
-                        onPickLocalAudio: _pickLocalAudio,
-                        onPlayTrack: _playTrack,
-                        currentTrack: _currentTrack,
-                        onNavigateToSearch: () =>
-                            setState(() => _currentIndex = 1),
-                        onNavigateToPlaylists: () =>
-                            setState(() => _currentIndex = 2),
-                        onNavigateToFavorites: _navigateToFavorites,
-                      ),
-                      SearchTab(
-                        onPlayTrack: _playTrack,
-                        currentTrack: _currentTrack,
-                      ),
-                      const PlaylistsTab(),
-                      const SettingsTab(),
-                    ],
-                  ),
+              for (final (index, tab) in destinations.indexed)
+                TickerMode(
+                  enabled: _currentIndex == index,
+                  child: _visited.contains(index) ? tab : const SizedBox.shrink(),
                 ),
-              ),
-
-              // Bottom Floating Players & Controllers Layout
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Persistent Mini Player Card
-                    if (_currentTrack != null)
-                      StreamBuilder<SequenceState?>(
-                        stream: _audioHandler.player.sequenceStateStream,
-                        builder: (context, snapshot) {
-                          return MiniPlayer(
-                            player: _audioHandler.player,
-                            track: _currentTrack!,
-                            positionDataStream: _positionDataStream,
-                            onTap: _showNowPlayingScreen,
-                          );
-                        },
-                      ),
-
-                    const SizedBox(height: 10),
-                    // Bottom Navigation Bar
-                    _buildBottomNavBar(),
-                  ],
-                ),
-              ),
             ],
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildBottomNavBar() {
-    final bottomPadding = MediaQuery.of(context).padding.bottom;
-    final double bottomMargin = bottomPadding > 0 ? bottomPadding : 20.0;
-
-    return Container(
-      margin: EdgeInsets.fromLTRB(16, 0, 16, bottomMargin),
-      child: GlassContainer(
-        // We let the internal theme-adaptive GlassContainer manage its own
-        // default blurs, opacities, and NeoShadow.getLiquidGlassShadow(context)
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        borderRadius: const BorderRadius.all(Radius.circular(28)),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _buildNavItem(0, Icons.home_rounded, 'Home'),
-            _buildNavItem(1, Icons.search_rounded, 'Search'),
-            _buildNavItem(2, Icons.library_music_rounded, 'Library'),
-            _buildNavItem(3, Icons.settings_rounded, 'Settings'),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNavItem(int index, IconData icon, String label) {
-    final isSelected = _currentIndex == index;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    // Resolve contrasting inactive element states based on ambient illumination
-    final Color inactiveColor = isDark
-        ? Colors.white.withValues(alpha: 0.45)
-        : VinandiTheme.darkBg.withValues(alpha: 0.45);
-
-    // Give the selected bubble pill texture context matching the reference design
-    final Color activePillBg = isDark
-        ? VinandiTheme.gold.withValues(alpha: 0.15)
-        : VinandiTheme.gold.withValues(alpha: 0.22);
-
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          _currentIndex = index;
-        });
-      },
-      behavior: HitTestBehavior
-          .opaque, // Ensures the entire touch zone registers clicks cleanly
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.fastOutSlowIn,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected ? activePillBg : Colors.transparent,
-          borderRadius: BorderRadius.circular(20),
-          // Subtle edge lighting on the active tab item itself
-          border: isSelected
-              ? Border.all(
-                  color: VinandiTheme.gold.withValues(
-                    alpha: isDark ? 0.2 : 0.4,
-                  ),
-                  width: 1,
-                )
-              : null,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              color: isSelected ? VinandiTheme.gold : inactiveColor,
-              size: 22,
+      bottomNavigationBar: keyboard ? null : Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_currentTrack != null)
+            MiniPlayer(
+              track: _currentTrack!,
+              positionDataStream: _positionDataStream,
+              onTap: _showNowPlayingScreen,
             ),
-            if (isSelected) ...[
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  color: isDark
-                      ? VinandiTheme.gold
-                      : const Color(
-                          0xFF9E774C,
-                        ), // Slightly deeper gold for high legibility in light mode
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: -0.2,
-                ),
-              ),
+          NavigationBar(
+            height: 68,
+            selectedIndex: _currentIndex,
+            onDestinationSelected: _select,
+            destinations: const [
+              NavigationDestination(icon: Icon(Icons.home_outlined),
+                  selectedIcon: Icon(Icons.home_rounded), label: 'Home'),
+              NavigationDestination(icon: Icon(Icons.search_rounded), label: 'Search'),
+              NavigationDestination(icon: Icon(Icons.library_music_outlined),
+                  selectedIcon: Icon(Icons.library_music_rounded), label: 'Library'),
+              NavigationDestination(icon: Icon(Icons.settings_outlined),
+                  selectedIcon: Icon(Icons.settings_rounded), label: 'Settings'),
             ],
-          ],
-        ),
+          ),
+        ],
       ),
     );
+  }
+
+  final _visited = <int>{0};
+
+  void _select(int index) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (index == _currentIndex) return;
+    setState(() {
+      _visited.add(index);
+      _currentIndex = index;
+    });
   }
 }
