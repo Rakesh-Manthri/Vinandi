@@ -14,7 +14,7 @@ A modern, glassmorphic Flutter music player for streaming YouTube Music and play
 
 [Watch the UI demo](docs/vinandi.mp4) · [Android releases](https://github.com/Rakesh-Manthri/Vinandi/releases)
 
-Captured with Flutter's test renderer and sample data. For Obtainium, select the GitHub repository and filter APKs by `Vinandi-universal.apk`.
+Preview of the earlier 1.1 layout, captured with Flutter's test renderer and sample data. For Obtainium, select the GitHub repository and filter APKs by `Vinandi-universal.apk`.
 
 ## Features
 
@@ -24,11 +24,14 @@ Captured with Flutter's test renderer and sample data. For Obtainium, select the
   - **Dynamic YouTube Music Feed**: Browse latest releases, popular albums, trending songs, and dynamic YouTube Music home sections.
   - **Personalized Sections**: *Keep Listening*, *Forgotten Favorites*, and *Similar Recommendations* generated from local playback history.
 - **Smart Search**:
-  - Live autocomplete suggestions combining YouTube Music suggestions and persistent local search history (`flutter_typeahead`).
+  - Search songs, artists, albums and playlists with autocomplete and recent searches. Use Offline for downloads, imports and saved local tracks.
+  - Open a track or search in JioSaavn through its app or website. Streaming stays in JioSaavn.
 - **Audio Playback & Controls**:
   - Background playback and media notification controls powered by `just_audio` and `audio_service`.
   - Mini player and full-screen Now Playing view with queue/playlist support.
-  - Configurable streaming audio quality and high-resolution album artwork loading.
+  - Shuffle, repeat, reorder upcoming tracks and save the queue as a playlist.
+  - Lyrics, playback speed, sleep timer and optional crossfade for supported local files.
+  - Configurable streaming quality, Android Auto, a home screen widget and single-track Cast handoff.
 - **Equalizer & Loudness Enhancer (Android)**:
   - Hardware-accelerated `AndroidEqualizer` and `AndroidLoudnessEnhancer`.
   - 10 built-in presets (**Regular**, **Classical**, **Dance**, **Flat**, **Folk**, **Heavy Metal**, **Hip-Hop**, **Jazz**, **Pop**, **Rock**) plus **Custom** band adjustments.
@@ -36,9 +39,10 @@ Captured with Flutter's test renderer and sample data. For Obtainium, select the
 - **Library & Offline Support**:
   - Import and play local audio files (`file_picker`).
   - Create and manage custom playlists, favorites, and listening history.
-  - Download tracks for offline playback.
+  - Automatically use downloaded copies in online playlists. Back up the library or export individual playlists.
+  - Listening statistics and optional ListenBrainz submission.
 - **Glassmorphic UI**:
-  - Dark and light themes with animated mesh gradient backgrounds and frosted glass containers.
+  - Light and dark themes with tinted cards, compact navigation and an adaptive player. The gradient stays still by default. Optional motion follows your device's reduced motion preference.
 
 ---
 
@@ -119,7 +123,13 @@ For production, supply the four environment variables below or create the ignore
 | `VINANDI_KEY_ALIAS` | `keyAlias` |
 | `VINANDI_KEY_PASSWORD` | `keyPassword` |
 
-GitHub Actions requires `VINANDI_KEYSTORE_BASE64` and the three password and alias secrets for tagged releases. Keep the signing key backed up outside the repository.
+### Publishing Android releases
+
+Set the repository Actions secrets `VINANDI_KEYSTORE_BASE64` (the entire keystore encoded as Base64), `VINANDI_STORE_PASSWORD`, `VINANDI_KEY_ALIAS` and `VINANDI_KEY_PASSWORD`. Keep the key backed up outside the repository.
+
+- Increase both parts of `version` in pubspec.yaml, for example from `1.2.0+3` to `1.2.1+4`. Pushing the change to main runs the checks, signs and verifies four APKs and publishes a GitHub Release with a matching tag, generated notes and SHA-256 checksums.
+- To publish an existing version, push its matching tag (e.g. `v1.2.0`) or run **Actions → Android → Run workflow** on main with **Publish** selected. Existing releases are preserved.
+- Pull requests and manual runs with publishing off provide a seven-day test artifact. Those APKs use a temporary debug identity and cannot upgrade a production installation.
 
 ---
 
