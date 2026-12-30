@@ -125,7 +125,7 @@ class _LyricsState extends State<Lyrics> {
   Future<List<Cue>> _load() async {
     final cues = await lyricsFor(widget.track, widget.handler.player.duration);
     words = [for (final cue in cues) _word.allMatches(cue.text).toList()];
-    if (cues.isNotEmpty && cues.first.time != null) {
+    if (mounted && cues.isNotEmpty && cues.first.time != null) {
       changes = widget.handler.positions.map((now) {
         final line = activeCue(cues, now);
         final word = line < 0 ? -1 : words[line].lastIndexWhere((m) => _time(m) <= now);
@@ -148,7 +148,11 @@ class _LyricsState extends State<Lyrics> {
       if (s.hasError) {
         return Center(
           child: TextButton.icon(
-            onPressed: () => setState(() => lines = _load()),
+            onPressed: () {
+              setState(() {
+                lines = _load();
+              });
+            },
             icon: const Icon(Icons.refresh),
             label: const Text('Retry lyrics'),
           ),

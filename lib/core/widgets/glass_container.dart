@@ -46,11 +46,6 @@ class GlassContainer extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: borderRadius,
         boxShadow: shadows,
-        border: Border.all(
-          color: borderColor ?? ink.withValues(alpha: .10),
-          width: borderWidth ?? .8,
-          strokeAlign: BorderSide.strokeAlignInside,
-        ),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -58,6 +53,14 @@ class GlassContainer extends StatelessWidget {
             Color.alphaBlend(ink.withValues(alpha: tint * .44), surface),
             surface,
           ],
+        ),
+      ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: borderRadius,
+        border: Border.all(
+          color: borderColor ?? ink.withValues(alpha: .10),
+          width: borderWidth ?? .8,
+          strokeAlign: BorderSide.strokeAlignInside,
         ),
       ),
       child: child,

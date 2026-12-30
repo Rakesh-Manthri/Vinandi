@@ -392,17 +392,18 @@ Widget _buildContextTile(
                 Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.8),
           ),
           const SizedBox(width: 16),
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurface.withValues(alpha: 0.9),
+          Expanded(
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w500,
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.9),
+              ),
             ),
           ),
-          const Spacer(),
           Icon(
             Icons.chevron_right_rounded,
             size: 16,

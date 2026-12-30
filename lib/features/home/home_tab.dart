@@ -229,201 +229,201 @@ class _HomeTabState extends State<HomeTab> {
             },
           ),
 
-              // Quick Picks Hero Carousel
-              _buildQuickPicksCarousel(),
+          // Quick Picks Hero Carousel
+          _buildQuickPicksCarousel(),
 
-              // Speed Dial Section
-              _buildSpeedDialSection(),
+          // Speed Dial Section
+          _buildSpeedDialSection(),
 
-              _buildTrackSection(
-                title: 'Latest Releases',
-                tracks: _latestReleases,
-                isLoading: _isLoadingHighlights,
-                error: _highlightsError,
+          _buildTrackSection(
+            title: 'Latest Releases',
+            tracks: _latestReleases,
+            isLoading: _isLoadingHighlights,
+            error: _highlightsError,
+          ),
+
+          _buildAlbumSection(
+            title: 'Popular Albums',
+            albums: _popularAlbums,
+            isLoading: _isLoadingHighlights,
+            error: _highlightsError,
+          ),
+
+          _buildTrackSection(
+            title: 'Popular Songs',
+            tracks: _popularSongs,
+            isLoading: _isLoadingHighlights,
+            error: _highlightsError,
+          ),
+
+          // Keep Listening (only if history exists)
+          if (_keepListening.isNotEmpty)
+            _buildTrackSection(
+              title: 'Keep Listening',
+              tracks: _keepListening,
+              isLoading: false,
+              error: null,
+            ),
+
+          // Forgotten Favorites (only if history exists)
+          if (_forgottenFavorites.isNotEmpty)
+            _buildTrackSection(
+              title: 'Forgotten Favorites',
+              tracks: _forgottenFavorites,
+              isLoading: false,
+              error: null,
+            ),
+
+          // Similar Recommendations
+          if (_similarRecommendations.isNotEmpty)
+            _buildTrackSection(
+              title: 'Similar Recommendations',
+              tracks: _similarRecommendations,
+              isLoading: false,
+              error: null,
+            ),
+
+          // Loading Feed State
+          if (_isLoadingFeed)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 32),
+              child: Center(
+                child: CircularProgressIndicator(color: VinandiTheme.gold),
               ),
+            ),
 
-              _buildAlbumSection(
-                title: 'Popular Albums',
-                albums: _popularAlbums,
-                isLoading: _isLoadingHighlights,
-                error: _highlightsError,
+          if (_feedError != null)
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                'Couldn’t refresh the feed. Pull down to try again.',
+                style: const TextStyle(color: Colors.redAccent),
               ),
+            ),
 
-              _buildTrackSection(
-                title: 'Popular Songs',
-                tracks: _popularSongs,
-                isLoading: _isLoadingHighlights,
-                error: _highlightsError,
-              ),
+          // Dynamic Home Feed Sections (from yt_music)
+          ..._dynamicSections.map((section) {
+            final playableTracks = section.tracks;
+            final pages = section.albums;
+            if (playableTracks.isEmpty && pages.isNotEmpty) {
+              return _buildAlbumSection(
+                title: section.title,
+                albums: pages,
+                isLoading: false,
+                error: null,
+              );
+            }
+            if (playableTracks.isEmpty) return const SizedBox.shrink();
 
-              // Keep Listening (only if history exists)
-              if (_keepListening.isNotEmpty)
-                _buildTrackSection(
-                  title: 'Keep Listening',
-                  tracks: _keepListening,
-                  isLoading: false,
-                  error: null,
-                ),
+            return _buildTrackSection(
+              title: section.title,
+              tracks: playableTracks,
+              isLoading: false,
+              error: null,
+            );
+          }),
 
-              // Forgotten Favorites (only if history exists)
-              if (_forgottenFavorites.isNotEmpty)
-                _buildTrackSection(
-                  title: 'Forgotten Favorites',
-                  tracks: _forgottenFavorites,
-                  isLoading: false,
-                  error: null,
-                ),
+          const SizedBox(height: 32),
 
-              // Similar Recommendations
-              if (_similarRecommendations.isNotEmpty)
-                _buildTrackSection(
-                  title: 'Similar Recommendations',
-                  tracks: _similarRecommendations,
-                  isLoading: false,
-                  error: null,
-                ),
-
-              // Loading Feed State
-              if (_isLoadingFeed)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 32),
-                  child: Center(
-                    child: CircularProgressIndicator(color: VinandiTheme.gold),
+          // Welcome / Empty State CTA (only show when not playing and no playlist data)
+          AnimatedBuilder(
+            animation: Listenable.merge([
+              _playlistService.favoritesNotifier,
+              _playlistService.playlistsNotifier,
+            ]),
+            builder: (context, child) {
+              final noFavorites =
+                  _playlistService.favoritesNotifier.value.isEmpty;
+              final noPlaylists =
+                  _playlistService.playlistsNotifier.value.isEmpty;
+              if (noFavorites && noPlaylists) {
+                return child!;
+              }
+              return const SizedBox.shrink();
+            },
+            child: GlassContainer(
+              opacity: Theme.of(context).brightness == Brightness.dark
+                  ? 0.12
+                  : 0.06,
+              padding: const EdgeInsets.all(24),
+              borderRadius: BorderRadius.circular(24),
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.music_note_rounded,
+                    size: 48,
+                    color: VinandiTheme.teal,
                   ),
-                ),
-
-              if (_feedError != null)
-                Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    'Couldn’t refresh the feed. Pull down to try again.',
-                    style: const TextStyle(color: Colors.redAccent),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Welcome to Vinandi',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-
-              // Dynamic Home Feed Sections (from yt_music)
-              ..._dynamicSections.map((section) {
-                final playableTracks = section.tracks;
-                final pages = section.albums;
-                if (playableTracks.isEmpty && pages.isNotEmpty) {
-                  return _buildAlbumSection(
-                    title: section.title,
-                    albums: pages,
-                    isLoading: false,
-                    error: null,
-                  );
-                }
-                if (playableTracks.isEmpty) return const SizedBox.shrink();
-
-                return _buildTrackSection(
-                  title: section.title,
-                  tracks: playableTracks,
-                  isLoading: false,
-                  error: null,
-                );
-              }),
-
-              const SizedBox(height: 32),
-
-              // Welcome / Empty State CTA (only show when not playing and no playlist data)
-              AnimatedBuilder(
-                animation: Listenable.merge([
-                  _playlistService.favoritesNotifier,
-                  _playlistService.playlistsNotifier,
-                ]),
-                builder: (context, child) {
-                  final noFavorites =
-                      _playlistService.favoritesNotifier.value.isEmpty;
-                  final noPlaylists =
-                      _playlistService.playlistsNotifier.value.isEmpty;
-                  if (noFavorites && noPlaylists) {
-                    return child!;
-                  }
-                  return const SizedBox.shrink();
-                },
-                child: GlassContainer(
-                  opacity: Theme.of(context).brightness == Brightness.dark
-                      ? 0.12
-                      : 0.06,
-                  padding: const EdgeInsets.all(24),
-                  borderRadius: BorderRadius.circular(24),
-                  child: Column(
+                  const SizedBox(height: 8),
+                  Text(
+                    'Search YouTube Music to stream your favorite songs, or import local audio files from your device.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.6),
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    runSpacing: 10,
                     children: [
-                      Icon(
-                        Icons.music_note_rounded,
-                        size: 48,
-                        color: VinandiTheme.teal,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Welcome to Vinandi',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
+                      ElevatedButton.icon(
+                        onPressed: widget.onNavigateToSearch,
+                        icon: const Icon(
+                          Icons.travel_explore_rounded,
+                          size: 18,
+                        ),
+                        label: const Text('YouTube Search'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: VinandiTheme.pink,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 11,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Search YouTube Music to stream your favorite songs, or import local audio files from your device.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSurface.withValues(alpha: 0.6),
-                          fontSize: 14,
+                      ElevatedButton.icon(
+                        onPressed: widget.onPickLocalAudio,
+                        icon: const Icon(
+                          Icons.folder_open_rounded,
+                          size: 18,
                         ),
-                      ),
-                      const SizedBox(height: 20),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: 12,
-                        runSpacing: 10,
-                        children: [
-                          ElevatedButton.icon(
-                            onPressed: widget.onNavigateToSearch,
-                            icon: const Icon(
-                              Icons.travel_explore_rounded,
-                              size: 18,
-                            ),
-                            label: const Text('YouTube Search'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: VinandiTheme.pink,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 11,
-                              ),
-                            ),
+                        label: const Text('Import File'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: VinandiTheme.teal,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
                           ),
-                          ElevatedButton.icon(
-                            onPressed: widget.onPickLocalAudio,
-                            icon: const Icon(
-                              Icons.folder_open_rounded,
-                              size: 18,
-                            ),
-                            label: const Text('Import File'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: VinandiTheme.teal,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 11,
-                              ),
-                            ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 11,
                           ),
-                        ],
+                        ),
                       ),
                     ],
                   ),
-                ),
+                ],
               ),
+            ),
+          ),
 
         ],
       ),

@@ -106,6 +106,7 @@ class _SettingsTabState extends State<SettingsTab> {
   }
 
   final settings = getIt<PlaylistService>();
+  late final Future<PackageInfo> _info = PackageInfo.fromPlatform();
 
   @override
   Widget build(BuildContext context) {
@@ -324,16 +325,18 @@ class _SettingsTabState extends State<SettingsTab> {
                 ),
                 _buildHeader('General Info', subTextColor),
                 const SizedBox(height: 12),
-                _buildInfoCard(
-                  title: 'Vinandi Player',
-                  version: 'v1.1.0',
-                  description:
-                      'A hardware-accelerated, glassmorphic music player built with Flutter.',
-                  icon: Icons.info_outline_rounded,
-                  textColor: textColor,
-                  subTextColor: mutedTextColor,
-                  descriptionColor: subTextColor,
-                  iconColor: iconColor,
+                FutureBuilder<PackageInfo>(
+                  future: _info,
+                  builder: (_, info) => _buildInfoCard(
+                    title: 'Vinandi',
+                    version: info.hasData ? 'v${info.data!.version}' : '',
+                    description: 'Streaming and offline music, together in one library.',
+                    icon: Icons.info_outline_rounded,
+                    textColor: textColor,
+                    subTextColor: mutedTextColor,
+                    descriptionColor: subTextColor,
+                    iconColor: iconColor,
+                  ),
                 ),
               ],
             ),

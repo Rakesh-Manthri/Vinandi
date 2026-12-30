@@ -15,6 +15,14 @@ import 'package:vinandi/core/models/track.dart';
 
 class MockPlaylistService extends PlaylistService {
   @override
+  bool isFavorite(MusicTrack track) =>
+      favoritesNotifier.value.any((song) => song.id == track.id);
+
+  @override
+  List<Map<String, dynamic>> getSearchHistory({String? filter}) => [];
+
+
+  @override
   Future<void> logPlayedTrack(MusicTrack track) async {}
   @override
   Future<void> init() async {}
@@ -189,7 +197,10 @@ void main() {
     final settings = getIt<PlaylistService>();
     Widget background(bool reduced) => MediaQuery(
       data: MediaQueryData(disableAnimations: reduced),
-      child: const MeshBackground(child: SizedBox.expand()),
+      child: const Directionality(
+        textDirection: TextDirection.ltr,
+        child: MeshBackground(child: SizedBox.expand()),
+      ),
     );
     await tester.pumpWidget(background(false));
     expect(tester.binding.transientCallbackCount, 0);
