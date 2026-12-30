@@ -4,7 +4,6 @@ import '../../core/widgets/glass_container.dart';
 import '../../core/models/track.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/track_context_menu.dart';
-import '../../core/theme/neo_shadow.dart';
 import '../../core/di/service_locator.dart';
 import '../../core/services/youtube_service.dart';
 import '../../core/services/playlist_service.dart';
@@ -184,125 +183,51 @@ class _HomeTabState extends State<HomeTab> {
         padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
-              // Header Row
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _getGreeting(),
-                        style: TextStyle(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSurface.withValues(alpha: 0.7),
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Vinandi',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface,
-                          fontSize: 28,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      GestureDetector(
-                        onTap: widget.onPickLocalAudio,
-                        child: GlassContainer(
-                          opacity: 0.2,
-                          padding: const EdgeInsets.all(12),
-                          borderRadius: BorderRadius.circular(20),
-                          child: Icon(
-                            Icons.folder_open_rounded,
-                            color: Theme.of(context).iconTheme.color,
-                            size: 24,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      GestureDetector(
-                        onTap: widget.onNavigateToSearch,
-                        child: GlassContainer(
-                          opacity: 0.2,
-                          padding: const EdgeInsets.all(12),
-                          borderRadius: BorderRadius.circular(20),
-                          child: Icon(
-                            Icons.search,
-                            color: Theme.of(context).iconTheme.color,
-                            size: 24,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_getGreeting(), style: Theme.of(context).textTheme.labelLarge),
+                    Text('Vinandi', style: Theme.of(context).textTheme.headlineMedium),
+                  ],
+                ),
               ),
-
-              const SizedBox(height: 32),
-
-              // Shortcut Grid (2x2)
-              GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 16,
-                childAspectRatio: 2.2,
-                children: [
-                  _buildShortcutCard(
-                    context: context,
-                    title: 'Local Import',
-                    icon: Icons.add_to_photos_rounded,
-                    onTap: widget.onPickLocalAudio,
-                    startColor: VinandiTheme.gold,
-                    endColor: VinandiTheme.offWhite,
-                  ),
-                  _buildShortcutCard(
-                    context: context,
-                    title: 'Playlists',
-                    icon: Icons.playlist_play_rounded,
-                    onTap: widget.onNavigateToPlaylists,
-                    startColor: VinandiTheme.teal,
-                    endColor: VinandiTheme.gold,
-                  ),
-                  _buildShortcutCard(
-                    context: context,
-                    title: 'Favorites',
-                    icon: Icons.favorite_rounded,
-                    onTap: widget.onNavigateToFavorites,
-                    startColor: const Color(0xFF1B2329),
-                    endColor: VinandiTheme.gold,
-                  ),
-                  _buildShortcutCard(
-                    context: context,
-                    title: 'History',
-                    icon: Icons.history_rounded,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => HistoryScreen(
-                            onPlayTrack: widget.onPlayTrack,
-                            currentTrack: widget.currentTrack,
-                          ),
-                        ),
-                      );
-                    },
-                    startColor: VinandiTheme.deepTeal,
-                    endColor: VinandiTheme.teal,
-                  ),
-                ],
+              IconButton.filledTonal(
+                onPressed: widget.onNavigateToSearch,
+                tooltip: 'Search music',
+                icon: const Icon(Icons.search_rounded),
               ),
-              const SizedBox(height: 8),
+            ],
+          ),
+          const SizedBox(height: 20),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final count = constraints.maxWidth >= 620 ? 4 : 2;
+              final width = (constraints.maxWidth - (count - 1) * 10) / count;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  _shortcut(width, 'Favorites', Icons.favorite_rounded, widget.onNavigateToFavorites),
+                  _shortcut(width, 'Playlists', Icons.library_music_outlined, widget.onNavigateToPlaylists),
+                  _shortcut(width, 'History', Icons.history_rounded, () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => HistoryScreen(
+                          onPlayTrack: widget.onPlayTrack,
+                          currentTrack: widget.currentTrack,
+                        ),
+                      ),
+                    );
+                  }),
+                  _shortcut(width, 'Import', Icons.file_upload_outlined, widget.onPickLocalAudio),
+                ],
+              );
+            },
+          ),
 
               // Quick Picks Hero Carousel
               _buildQuickPicksCarousel(),
@@ -884,49 +809,29 @@ class _HomeTabState extends State<HomeTab> {
     );
   }
 
-  Widget _buildShortcutCard({
-    required BuildContext context,
-    required String title,
-    required IconData icon,
-    required VoidCallback onTap,
-    required Color startColor,
-    required Color endColor,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: GlassContainer(
-        opacity: 0.12,
-        padding: const EdgeInsets.all(12),
-        borderRadius: BorderRadius.circular(20),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [startColor, endColor],
+  Widget _shortcut(double width, String title, IconData icon, VoidCallback onTap) {
+    final colors = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: width,
+      child: Material(
+        color: colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
+            child: Row(
+              children: [
+                Icon(icon, color: colors.primary, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(title, style: Theme.of(context).textTheme.titleSmall,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
-                boxShadow: NeoShadow.softLift,
-              ),
-              child: Icon(icon, color: Colors.white, size: 20),
+              ],
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                title,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -1090,7 +995,7 @@ class _HomeTabState extends State<HomeTab> {
               crossAxisCount: 3,
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
-              childAspectRatio: 0.62,
+              childAspectRatio: 0.38,
             ),
             itemCount: totalItems,
             itemBuilder: (context, index) {
@@ -1180,7 +1085,7 @@ class _HomeTabState extends State<HomeTab> {
                               style: TextStyle(
                                 color: isCurrent
                                     ? VinandiTheme.gold
-                                    : Colors.white,
+                                    : Theme.of(context).colorScheme.onSurface,
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -1190,9 +1095,9 @@ class _HomeTabState extends State<HomeTab> {
                             const SizedBox(height: 2),
                             Text(
                               track.artist,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 10,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                fontSize: 12,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

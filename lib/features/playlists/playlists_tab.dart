@@ -145,15 +145,7 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Library',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
+                  Expanded(child: Text('Library', style: Theme.of(context).textTheme.headlineMedium)),
                   IconButton(
                     tooltip: 'On this device',
                     icon: const Icon(Icons.folder_open),
@@ -162,20 +154,10 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                       MaterialPageRoute(builder: (_) => const DeviceLibrary()),
                     ),
                   ),
-                  GestureDetector(
-                    onTap: _showCreatePlaylistDialog,
-                    child: GlassContainer(
-                      opacity: Theme.of(context).brightness == Brightness.dark
-                          ? 0.2
-                          : 0.1,
-                      padding: const EdgeInsets.all(12),
-                      borderRadius: BorderRadius.circular(20),
-                      child: Icon(
-                        Icons.add,
-                        color: Theme.of(context).iconTheme.color,
-                        size: 24,
-                      ),
-                    ),
+                  IconButton.filledTonal(
+                    tooltip: 'Create playlist',
+                    icon: const Icon(Icons.add_rounded),
+                    onPressed: _showCreatePlaylistDialog,
                   ),
                 ],
               ),
@@ -183,11 +165,11 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
               Expanded(
                 child: GridView.builder(
                   physics: const BouncingScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 240,
+                    mainAxisExtent: 196,
                     crossAxisSpacing: 16,
                     mainAxisSpacing: 16,
-                    childAspectRatio: 0.85,
                   ),
                   itemCount: totalCardsCount + 1, // +1 for Add Playlist button
                   itemBuilder: (context, index) {

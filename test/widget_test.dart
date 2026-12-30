@@ -1,4 +1,8 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:vinandi/features/player/now_playing_screen.dart';
+import 'package:vinandi/core/models/position_data.dart';
+import 'package:vinandi/core/widgets/mesh_background.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:vinandi/main.dart';
@@ -180,6 +184,45 @@ void main() {
       await handler.player.dispose();
     },
   );
+
+  testWidgets('idle background respects system reduced motion', (tester) async {
+    final settings = getIt<PlaylistService>();
+    Widget background(bool reduced) => MediaQuery(
+      data: MediaQueryData(disableAnimations: reduced),
+      child: const MeshBackground(child: SizedBox.expand()),
+    );
+    await tester.pumpWidget(background(false));
+    expect(tester.binding.transientCallbackCount, 0);
+    settings.animatedBackground.value = true;
+    await tester.pump();
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
+    await tester.pumpWidget(background(true));
+    expect(tester.binding.transientCallbackCount, 0);
+  });
+
+  testWidgets('player fits compact phones and landscape', (tester) async {
+    final handler = getIt<AudioHandler>() as MyAudioHandler;
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final size in [const Size(320, 568), const Size(740, 340)]) {
+      await tester.binding.setSurfaceSize(size);
+      await tester.pumpWidget(MaterialApp(
+        home: NowPlayingScreen(
+          player: handler.player,
+          track: const MusicTrack(
+            id: 'a', title: 'Long song title with additional details',
+            artist: 'Artist', url: '/a.mp3', artUrl: '',
+          ),
+          positionDataStream: Stream.value(PositionData(
+            Duration.zero, Duration.zero, const Duration(minutes: 3),
+          )),
+        ),
+      ));
+      await tester.pump();
+      expect(find.text('Lyrics'), findsOneWidget);
+      expect(find.text('Queue'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
 
   testWidgets('App smoke test', (WidgetTester tester) async {
     // Build our app and trigger a frame.

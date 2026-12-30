@@ -1,189 +1,88 @@
-import 'package:flutter/material.dart';
 import 'package:audio_service/audio_service.dart';
-import '../../../core/services/audio_handler.dart';
-import '../../../core/di/service_locator.dart';
+import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
-import '../../../core/widgets/glass_container.dart';
-import '../../../core/theme/neo_shadow.dart';
-import '../../../core/models/track.dart';
+import '../../../core/di/service_locator.dart';
 import '../../../core/models/position_data.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/models/track.dart';
+import '../../../core/services/audio_handler.dart';
+import '../../../core/widgets/artwork.dart';
 
 class MiniPlayer extends StatelessWidget {
-  final AudioPlayer player;
-  final MusicTrack track;
-  final Stream<PositionData> positionDataStream;
-  final VoidCallback onTap;
-
   const MiniPlayer({
     super.key,
-    required this.player,
     required this.track,
     required this.positionDataStream,
     required this.onTap,
   });
 
+  final MusicTrack track;
+  final Stream<PositionData> positionDataStream;
+  final VoidCallback onTap;
+
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 16),
-        child: GlassContainer(
-          opacity: 0.18,
-          padding: EdgeInsets.zero,
-          borderRadius: BorderRadius.circular(24),
-          shadows: NeoShadow.softLift,
+    final handler = getIt<AudioHandler>() as MyAudioHandler;
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+      child: Material(
+        color: colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
-                ),
+                padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
                 child: Row(
                   children: [
-                    // Album art thumbnail
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.network(
-                        track.artUrl,
-                        cacheWidth: 144,
-                        width: 44,
-                        height: 44,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          width: 44,
-                          height: 44,
-                          color: Colors.grey[900],
-                          child: const Icon(
-                            Icons.music_note,
-                            color: Colors.white54,
-                            size: 20,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    // Title and Artist
+                    Artwork(track.artUrl, size: 44),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            track.title,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            track.artist,
-                            style: const TextStyle(
-                              color: Colors.white60,
-                              fontSize: 12,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                          Text(track.title, style: Theme.of(context).textTheme.titleSmall,
+                              maxLines: 1, overflow: TextOverflow.ellipsis),
+                          Text(track.artist, style: TextStyle(color: colors.onSurfaceVariant),
+                              maxLines: 1, overflow: TextOverflow.ellipsis),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    // Action controls
                     StreamBuilder<PlayerState>(
-                      stream: (getIt<AudioHandler>() as MyAudioHandler).states,
-                      builder: (context, snapshot) {
-                        final playerState = snapshot.data;
-                        final playing = playerState?.playing;
-                        final processingState = playerState?.processingState;
-
-                        if (processingState == ProcessingState.loading ||
-                            processingState == ProcessingState.buffering) {
-                          return const SizedBox(
-                            width: 28,
-                            height: 28,
-                            child: CircularProgressIndicator(
-                              color: VinandiTheme.gold,
-                              strokeWidth: 2,
-                            ),
-                          );
-                        }
-
-                        return IconButton(
-                          icon: Icon(
-                            playing == true
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
-                            color: Colors.white,
-                          ),
-                          iconSize: 28,
-                          onPressed: () {
-                            if (playing == true) {
-                              getIt<AudioHandler>().pause();
-                            } else {
-                              getIt<AudioHandler>().play();
-                            }
-                          },
+                      stream: handler.states,
+                      builder: (_, snapshot) {
+                        final playing = snapshot.data?.playing ?? handler.isPlaying;
+                        return IconButton.filled(
+                          tooltip: playing ? 'Pause' : 'Play',
+                          icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                          onPressed: playing ? handler.pause : handler.play,
                         );
                       },
                     ),
                     IconButton(
-                      icon: const Icon(
-                        Icons.skip_next_rounded,
-                        color: Colors.white70,
-                      ),
-                      iconSize: 28,
-                      onPressed: () {
-                        getIt<AudioHandler>().skipToNext();
-                      },
+                      tooltip: 'Next track',
+                      onPressed: handler.skipToNext,
+                      icon: const Icon(Icons.skip_next_rounded),
                     ),
                   ],
                 ),
               ),
-              // Slim progress bar along the bottom edge of the mini player
-              StreamBuilder<PositionData>(
-                stream: positionDataStream,
-                builder: (context, snapshot) {
-                  final positionData = snapshot.data;
-                  final position = positionData?.position ?? Duration.zero;
-                  final duration = positionData?.duration ?? Duration.zero;
-
-                  double progress = 0.0;
-                  if (duration.inMilliseconds > 0) {
-                    progress =
-                        position.inMilliseconds / duration.inMilliseconds;
-                  }
-
-                  return Container(
-                    height: 2.5,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.08),
-                      borderRadius: const BorderRadius.only(
-                        bottomLeft: Radius.circular(24),
-                        bottomRight: Radius.circular(24),
-                      ),
-                    ),
-                    child: FractionallySizedBox(
-                      alignment: Alignment.centerLeft,
-                      widthFactor: progress.clamp(0.0, 1.0),
-                      child: Container(
-                        decoration: const BoxDecoration(
-                          color: VinandiTheme.gold,
-                          borderRadius: BorderRadius.only(
-                            bottomLeft: Radius.circular(24),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
+              RepaintBoundary(
+                child: StreamBuilder<PositionData>(
+                  stream: positionDataStream,
+                  builder: (context, snapshot) {
+                    final duration = snapshot.data?.duration.inMilliseconds ?? 0;
+                    final elapsed = snapshot.data?.position.inMilliseconds ?? 0;
+                    return LinearProgressIndicator(
+                      minHeight: 3,
+                      value: duration <= 0 ? 0 : (elapsed / duration).clamp(0.0, 1.0),
+                      backgroundColor: colors.primary.withValues(alpha: .12),
+                    );
+                  },
+                ),
               ),
             ],
           ),
