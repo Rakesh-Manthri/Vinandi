@@ -1,12 +1,59 @@
 name: Android
-on: [push, pull_request, workflow_dispatch]
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the current version from main
+        type: boolean
+        default: false
+
 permissions:
   contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select release version
+        id: version
+        if: github.event_name != 'pull_request'
+        env:
+          BEFORE: ${{ github.event.before }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          version=$(awk '/^version:/ {print $2}' pubspec.yaml)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$ ]]
+          tag="v${version%+*}"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$PUBLISH" == true ]] || exit 0
+            [[ "$GITHUB_REF" == refs/heads/main ]]
+          elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" == "$tag" ]] || { echo "::error::Expected $tag"; exit 1; }
+          else
+            old=$(git show "$BEFORE:pubspec.yaml" | awk '/^version:/ {print $2}')
+            [[ "${version%+*}" != "${old%+*}" ]] || exit 0
+            python3 - "$old" "$version" <<'PY'
+          import sys
+          def parse(value):
+              name, code = value.split('+')
+              return tuple(map(int, name.split('.'))), int(code)
+          before, after = map(parse, sys.argv[1:])
+          if after[0] <= before[0] or after[1] <= before[1]:
+              sys.exit('Both the version and Android build number must increase')
+          PY
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '17'}
       - uses: subosito/flutter-action@v2
@@ -15,23 +62,55 @@ jobs:
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - run: flutter build apk --debug
-      - name: Verify split release packaging without production credentials
-        if: github.event_name == 'pull_request'
-        run: flutter build apk --release --split-per-abi
+      - name: Check all APKs without release credentials
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.publish)
+        run: bash tool/package-apks.sh
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.publish)
+        with:
+          name: Vinandi-test-apks
+          path: dist/
+          retention-days: 7
+          if-no-files-found: error
+
   release:
     needs: verify
-    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    if: needs.verify.outputs.tag != '' && github.event_name != 'pull_request'
+    concurrency: release-${{ needs.verify.outputs.tag }}
     permissions:
       contents: write
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.verify.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Guard existing tags and published assets
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null; then
+            [[ "$(git rev-list -1 "refs/tags/$TAG")" == "$(git rev-parse HEAD)" ]] || exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists for $TAG"
+          else
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-java@v4
+        if: steps.check.outputs.build == 'true'
         with: {distribution: temurin, java-version: '17'}
       - uses: subosito/flutter-action@v2
+        if: steps.check.outputs.build == 'true'
         with: {flutter-version: '3.41.5', cache: true}
       - run: flutter pub get --enforce-lockfile
-      - name: Sign and checksum APKs
+        if: steps.check.outputs.build == 'true'
+      - name: Sign and verify APKs
+        if: steps.check.outputs.build == 'true'
         env:
           VINANDI_REQUIRE_PRODUCTION_SIGNING: 'true'
           VINANDI_KEYSTORE: ${{ runner.temp }}/vinandi.jks
@@ -40,23 +119,18 @@ jobs:
           VINANDI_KEY_ALIAS: ${{ secrets.VINANDI_KEY_ALIAS }}
           VINANDI_KEY_PASSWORD: ${{ secrets.VINANDI_KEY_PASSWORD }}
         run: |
-          set -eu
-          version=$(awk '/^version:/ {print $2}' pubspec.yaml)
-          test "$GITHUB_REF_NAME" = "v${version%+*}"
+          set -euo pipefail
           : "${KEY:?Missing VINANDI_KEYSTORE_BASE64}"
           : "${VINANDI_STORE_PASSWORD:?Missing VINANDI_STORE_PASSWORD}"
           : "${VINANDI_KEY_ALIAS:?Missing VINANDI_KEY_ALIAS}"
           : "${VINANDI_KEY_PASSWORD:?Missing VINANDI_KEY_PASSWORD}"
+          umask 077
+          trap 'rm -f "$VINANDI_KEYSTORE"' EXIT
           printf '%s' "$KEY" | base64 -d > "$VINANDI_KEYSTORE"
-          mkdir dist
-          flutter build apk --release
-          cp build/app/outputs/flutter-apk/app-release.apk dist/Vinandi-universal.apk
-          flutter build apk --release --split-per-abi
-          for arch in armeabi-v7a arm64-v8a x86_64; do
-            cp "build/app/outputs/flutter-apk/app-$arch-release.apk" "dist/Vinandi-$arch.apk"
-          done
-          cd dist
-          sha256sum *.apk > SHA256SUMS
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes
+          unset KEY
+          bash tool/package-apks.sh
+      - name: Publish GitHub Release
+        if: steps.check.outputs.build == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Vinandi $TAG" --generate-notes

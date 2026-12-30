@@ -119,7 +119,13 @@ For production, supply the four environment variables below or create the ignore
 | `VINANDI_KEY_ALIAS` | `keyAlias` |
 | `VINANDI_KEY_PASSWORD` | `keyPassword` |
 
-GitHub Actions requires `VINANDI_KEYSTORE_BASE64` and the three password and alias secrets for tagged releases. Keep the signing key backed up outside the repository.
+### Publishing Android releases
+
+Set the repository Actions secrets `VINANDI_KEYSTORE_BASE64` (the entire keystore encoded as Base64), `VINANDI_STORE_PASSWORD`, `VINANDI_KEY_ALIAS` and `VINANDI_KEY_PASSWORD`. Keep the key backed up outside the repository.
+
+- Increase both parts of `version` in pubspec.yaml, for example from `1.1.0+2` to `1.1.1+3`. Pushing the change to main runs the checks, signs and verifies four APKs and publishes a GitHub Release with a matching tag, generated notes and SHA-256 checksums.
+- To publish an existing version, push its matching tag (e.g. `v1.1.0`) or run **Actions → Android → Run workflow** on main with **Publish** selected. Existing releases are preserved.
+- Pull requests and manual runs with publishing off provide a seven-day test artifact. Those APKs use a temporary debug identity and cannot upgrade a production installation.
 
 ---
 
