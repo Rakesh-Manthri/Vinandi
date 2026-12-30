@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'catalog.dart';
+import '../../core/services/music_provider.dart';
 import 'package:flutter_typeahead/flutter_typeahead.dart';
 import '../../core/widgets/glass_container.dart';
 import '../../core/models/track.dart';
@@ -11,11 +13,7 @@ class SearchTab extends StatefulWidget {
   final Function(MusicTrack track) onPlayTrack;
   final MusicTrack? currentTrack;
 
-  const SearchTab({
-    super.key,
-    required this.onPlayTrack,
-    this.currentTrack,
-  });
+  const SearchTab({super.key, required this.onPlayTrack, this.currentTrack});
 
   @override
   State<SearchTab> createState() => _SearchTabState();
@@ -23,12 +21,16 @@ class SearchTab extends StatefulWidget {
 
 class _SearchTabState extends State<SearchTab> {
   final TextEditingController _searchController = TextEditingController();
-  final SuggestionsController<Map<String, dynamic>> _suggestionsController = SuggestionsController();
+  final SuggestionsController<Map<String, dynamic>> _suggestionsController =
+      SuggestionsController();
   final FocusNode _focusNode = FocusNode();
   final _playlistService = getIt<PlaylistService>();
 
   // YouTube search state
   bool _isLoading = false;
+  String filter = 'songs';
+  int request = 0;
+  List<MusicAlbum> pages = [];
   List<MusicTrack> _youtubeTracks = [];
   String _errorMessage = '';
 
@@ -42,6 +44,7 @@ class _SearchTabState extends State<SearchTab> {
 
   Future<void> _performSearch() async {
     final query = _searchController.text.trim();
+    final token = ++request;
     if (query.isEmpty) return;
 
     setState(() {
@@ -51,15 +54,24 @@ class _SearchTabState extends State<SearchTab> {
     try {
       await _playlistService.addSearchQuery(query);
       final ytService = getIt<YouTubeService>();
-      final results = await ytService.searchSongs(query);
+      final results = filter == 'songs'
+          ? await providerFor('youtube').search(query)
+          : <MusicTrack>[];
+      final collections = filter == 'songs'
+          ? <MusicAlbum>[]
+          : await ytService.searchCollections(query, filter);
+      if (!mounted || token != request) return;
+      pages = collections;
       setState(() {
         _youtubeTracks = results;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted || token != request) return;
       setState(() {
         _isLoading = false;
-        _errorMessage = 'Search failed: $e';
+        _errorMessage =
+            'YouTube Music is unavailable. Retry or open Library for offline music.';
       });
       debugPrint("YouTube search error: $e");
     }
@@ -73,14 +85,14 @@ class _SearchTabState extends State<SearchTab> {
     try {
       final ytService = getIt<YouTubeService>();
       final suggestions = await ytService.getSearchSuggestions(trimmed);
-      
+
       // Also get local history matching the query
       final history = _playlistService.getSearchHistory(filter: trimmed);
-      
+
       // Combine them: history first, then online suggestions, avoiding duplicates
       final combined = <Map<String, dynamic>>[];
       final addedQueries = <String>{};
-      
+
       for (final item in history) {
         final q = item['query'] as String;
         if (!addedQueries.contains(q.toLowerCase())) {
@@ -88,7 +100,7 @@ class _SearchTabState extends State<SearchTab> {
           addedQueries.add(q.toLowerCase());
         }
       }
-      
+
       for (final item in suggestions) {
         final type = item['type'] as String?;
         if (type == 'TEXT') {
@@ -112,7 +124,6 @@ class _SearchTabState extends State<SearchTab> {
   void _showTrackActions(MusicTrack track) {
     showTrackContextMenu(context, track);
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -142,19 +153,29 @@ class _SearchTabState extends State<SearchTab> {
               height: 60,
               alignment: Alignment.center,
               child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(Theme.of(context).colorScheme.secondary),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  Theme.of(context).colorScheme.secondary,
+                ),
               ),
             ),
             builder: (context, controller, focusNode) {
               return GlassContainer(
                 blur: 15,
-                opacity: Theme.of(context).brightness == Brightness.dark ? 0.12 : 0.06,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                opacity: Theme.of(context).brightness == Brightness.dark
+                    ? 0.12
+                    : 0.06,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
                 borderRadius: BorderRadius.circular(20),
                 child: TextField(
                   focusNode: focusNode,
                   controller: controller,
-                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 16),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    fontSize: 16,
+                  ),
                   textInputAction: TextInputAction.search,
                   onSubmitted: (_) => _performSearch(),
                   decoration: InputDecoration(
@@ -166,17 +187,28 @@ class _SearchTabState extends State<SearchTab> {
                       ),
                     ),
                     hintText: 'Search YouTube Music...',
-                    hintStyle: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4)),
+                    hintStyle: TextStyle(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.4),
+                    ),
                     border: InputBorder.none,
                     suffixIcon: _searchController.text.isNotEmpty
                         ? GestureDetector(
                             onTap: () {
                               _searchController.clear();
                               setState(() {
+                                request++;
+                                pages = [];
+                                _isLoading = false;
+                                _errorMessage = '';
                                 _youtubeTracks = [];
                               });
                             },
-                            child: Icon(Icons.clear, color: Theme.of(context).iconTheme.color),
+                            child: Icon(
+                              Icons.clear,
+                              color: Theme.of(context).iconTheme.color,
+                            ),
                           )
                         : null,
                   ),
@@ -186,7 +218,9 @@ class _SearchTabState extends State<SearchTab> {
             decorationBuilder: (context, child) {
               return GlassContainer(
                 blur: 20,
-                opacity: Theme.of(context).brightness == Brightness.dark ? 0.16 : 0.08,
+                opacity: Theme.of(context).brightness == Brightness.dark
+                    ? 0.16
+                    : 0.08,
                 borderRadius: BorderRadius.circular(20),
                 borderColor: Colors.white10,
                 child: child,
@@ -197,7 +231,9 @@ class _SearchTabState extends State<SearchTab> {
                 return ListTile(
                   leading: Icon(
                     value['isHistory'] == true ? Icons.history : Icons.search,
-                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.6),
                     size: 20,
                   ),
                   title: Text(
@@ -209,12 +245,17 @@ class _SearchTabState extends State<SearchTab> {
                   ),
                 );
               }
-              
+
               // Entity suggestion
               final title = value['title'] as String? ?? '';
-              final artist = (value['artists'] as List?)?.first?['name'] as String? ?? 'Unknown Artist';
+              final artist =
+                  (value['artists'] as List?)?.firstOrNull?['name']
+                      as String? ??
+                  'Unknown Artist';
               final thumbnails = value['thumbnails'] as List?;
-              final artUrl = thumbnails != null && thumbnails.isNotEmpty ? thumbnails.first['url'] as String : '';
+              final artUrl = thumbnails != null && thumbnails.isNotEmpty
+                  ? thumbnails.first['url'] as String
+                  : '';
 
               return ListTile(
                 leading: ClipRRect(
@@ -224,12 +265,15 @@ class _SearchTabState extends State<SearchTab> {
                     width: 40,
                     height: 40,
                     fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) =>
-                        Container(
+                    errorBuilder: (context, error, stackTrace) => Container(
                       width: 40,
                       height: 40,
                       color: Colors.grey[900],
-                      child: const Icon(Icons.music_note, color: Colors.white54, size: 20),
+                      child: const Icon(
+                        Icons.music_note,
+                        color: Colors.white54,
+                        size: 20,
+                      ),
                     ),
                   ),
                 ),
@@ -246,7 +290,9 @@ class _SearchTabState extends State<SearchTab> {
                 subtitle: Text(
                   artist,
                   style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.6),
                     fontSize: 12,
                   ),
                   maxLines: 1,
@@ -261,9 +307,14 @@ class _SearchTabState extends State<SearchTab> {
                 _performSearch();
               } else {
                 final title = value['title'] as String? ?? '';
-                final artist = (value['artists'] as List?)?.first?['name'] as String? ?? 'Unknown Artist';
+                final artist =
+                    (value['artists'] as List?)?.firstOrNull?['name']
+                        as String? ??
+                    'Unknown Artist';
                 final thumbnails = value['thumbnails'] as List?;
-                final artUrl = thumbnails != null && thumbnails.isNotEmpty ? thumbnails.first['url'] as String : '';
+                final artUrl = thumbnails != null && thumbnails.isNotEmpty
+                    ? thumbnails.first['url'] as String
+                    : '';
                 final videoId = value['videoId'] as String?;
 
                 if (videoId != null) {
@@ -283,10 +334,45 @@ class _SearchTabState extends State<SearchTab> {
 
           const SizedBox(height: 24),
 
-          // Search Results
-          Expanded(
-            child: _buildYouTubeResults(),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final option in [
+                  'songs',
+                  'albums',
+                  'artists',
+                  'playlists',
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(
+                        option[0].toUpperCase() + option.substring(1),
+                      ),
+                      selected: filter == option,
+                      onSelected: (_) {
+                        setState(() {
+                          filter = option;
+                          pages = [];
+                          _youtubeTracks = [];
+                          _isLoading = false;
+                        });
+                        _performSearch();
+                      },
+                    ),
+                  ),
+                ActionChip(
+                  label: const Text('Genres & moods'),
+                  onPressed: () => openCatalog(context, 'Genres & moods', {
+                    'browseId': 'FEmusic_moods_and_genres',
+                  }),
+                ),
+              ],
+            ),
           ),
+          // Search Results
+          Expanded(child: _buildYouTubeResults()),
         ],
       ),
     );
@@ -299,13 +385,17 @@ class _SearchTabState extends State<SearchTab> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             CircularProgressIndicator(
-              valueColor: AlwaysStoppedAnimation<Color>(Theme.of(context).colorScheme.secondary),
+              valueColor: AlwaysStoppedAnimation<Color>(
+                Theme.of(context).colorScheme.secondary,
+              ),
             ),
             const SizedBox(height: 16),
             Text(
               'Searching YouTube...',
               style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.6),
                 fontSize: 15,
               ),
             ),
@@ -319,14 +409,22 @@ class _SearchTabState extends State<SearchTab> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.error_outline_rounded, size: 64, color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.6)),
+            Icon(
+              Icons.error_outline_rounded,
+              size: 64,
+              color: Theme.of(
+                context,
+              ).colorScheme.secondary.withValues(alpha: 0.6),
+            ),
             const SizedBox(height: 16),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 32.0),
               child: Text(
                 _errorMessage,
                 style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.6),
                   fontSize: 15,
                 ),
                 textAlign: TextAlign.center,
@@ -357,13 +455,17 @@ class _SearchTabState extends State<SearchTab> {
             Icon(
               Icons.youtube_searched_for_rounded,
               size: 64,
-              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24),
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurface.withValues(alpha: 0.24),
             ),
             const SizedBox(height: 16),
             Text(
               'Type a song name and press Search',
               style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.6),
                 fontSize: 16,
               ),
             ),
@@ -372,17 +474,32 @@ class _SearchTabState extends State<SearchTab> {
       );
     }
 
+    if (filter != 'songs') {
+      if (pages.isEmpty) return Center(child: Text('No $filter found'));
+      return ListView.builder(
+        itemCount: pages.length,
+        itemBuilder: (context, index) => collectionTile(context, pages[index]),
+      );
+    }
     if (_youtubeTracks.isEmpty) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.search_off_rounded, size: 64, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24)),
+            Icon(
+              Icons.search_off_rounded,
+              size: 64,
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurface.withValues(alpha: 0.24),
+            ),
             const SizedBox(height: 16),
             Text(
               'No YouTube videos found',
               style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.6),
                 fontSize: 16,
               ),
             ),
@@ -407,7 +524,9 @@ class _SearchTabState extends State<SearchTab> {
               padding: const EdgeInsets.all(12),
               borderRadius: BorderRadius.circular(20),
               borderWidth: isCurrent ? 1.5 : 1.0,
-              borderColor: isCurrent ? Theme.of(context).colorScheme.secondary : Colors.white10,
+              borderColor: isCurrent
+                  ? Theme.of(context).colorScheme.secondary
+                  : Colors.white10,
               child: Row(
                 children: [
                   ClipRRect(
@@ -417,12 +536,14 @@ class _SearchTabState extends State<SearchTab> {
                       width: 48,
                       height: 48,
                       fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) =>
-                          Container(
+                      errorBuilder: (context, error, stackTrace) => Container(
                         width: 48,
                         height: 48,
                         color: Colors.grey[900],
-                        child: const Icon(Icons.music_note, color: Colors.white54),
+                        child: const Icon(
+                          Icons.music_note,
+                          color: Colors.white54,
+                        ),
                       ),
                     ),
                   ),
@@ -434,7 +555,9 @@ class _SearchTabState extends State<SearchTab> {
                         Text(
                           track.title,
                           style: TextStyle(
-                            color: isCurrent ? Theme.of(context).colorScheme.secondary : Theme.of(context).colorScheme.onSurface,
+                            color: isCurrent
+                                ? Theme.of(context).colorScheme.secondary
+                                : Theme.of(context).colorScheme.onSurface,
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                           ),
@@ -445,16 +568,23 @@ class _SearchTabState extends State<SearchTab> {
                         Row(
                           children: [
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 1,
+                              ),
                               margin: const EdgeInsets.only(right: 6),
                               decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.15),
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.secondary.withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text(
                                 'YouTube',
                                 style: TextStyle(
-                                  color: Theme.of(context).colorScheme.secondary,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.secondary,
                                   fontSize: 9,
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -464,7 +594,8 @@ class _SearchTabState extends State<SearchTab> {
                               child: Text(
                                 track.artist,
                                 style: TextStyle(
-                                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                                  color: Theme.of(context).colorScheme.onSurface
+                                      .withValues(alpha: 0.6),
                                   fontSize: 12,
                                 ),
                                 maxLines: 1,
@@ -487,7 +618,9 @@ class _SearchTabState extends State<SearchTab> {
                     onTap: () => _showTrackActions(track),
                     child: Icon(
                       Icons.more_vert_rounded,
-                      color: Theme.of(context).iconTheme.color?.withValues(alpha: 0.6),
+                      color: Theme.of(
+                        context,
+                      ).iconTheme.color?.withValues(alpha: 0.6),
                       size: 20,
                     ),
                   ),

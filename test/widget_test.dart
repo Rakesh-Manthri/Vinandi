@@ -11,6 +11,8 @@ import 'package:vinandi/core/models/track.dart';
 
 class MockPlaylistService extends PlaylistService {
   @override
+  Future<void> logPlayedTrack(MusicTrack track) async {}
+  @override
   Future<void> init() async {}
 
   @override
@@ -18,6 +20,8 @@ class MockPlaylistService extends PlaylistService {
 
   @override
   List<MusicTrack> getQuickPicks() => [];
+  @override
+  List<MusicTrack> getForgottenFavorites() => [];
 
   @override
   List<MusicTrack> getFullHistory() => [];
@@ -34,7 +38,10 @@ class MockYouTubeService extends YouTubeService {
   Future<List<MusicTrack>> getTrendingSongs() async => [];
 
   @override
-  Future<Map<String, dynamic>> getHomeFeed() async => {'chips': [], 'sections': []};
+  Future<Map<String, dynamic>> getHomeFeed() async => {
+    'chips': [],
+    'sections': [],
+  };
 }
 
 class MockDownloadService extends DownloadService {
@@ -61,19 +68,54 @@ void main() {
       final channel = MethodChannel(channelName);
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (methodCall) async {
-        if (methodCall.method == 'init') {
-          final id = methodCall.arguments['id'] as String?;
-          if (id != null) {
-            final playerChannel = MethodChannel('com.ryanheise.just_audio.methods.$id');
-            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-                .setMockMethodCallHandler(playerChannel, (playerCall) async {
+            if (methodCall.method == 'setActive') return true;
+            if (methodCall.method == 'init') {
+              final id = methodCall.arguments['id'] as String?;
+              if (id != null) {
+                final messenger = TestDefaultBinaryMessengerBinding
+                    .instance
+                    .defaultBinaryMessenger;
+                final events = 'com.ryanheise.just_audio.events.$id';
+                for (final name in [
+                  events,
+                  'com.ryanheise.just_audio.data.$id',
+                ]) {
+                  messenger.setMockMethodCallHandler(
+                    MethodChannel(name),
+                    (call) async => null,
+                  );
+                }
+                final playerChannel = MethodChannel(
+                  'com.ryanheise.just_audio.methods.$id',
+                );
+                TestDefaultBinaryMessengerBinding
+                    .instance
+                    .defaultBinaryMessenger
+                    .setMockMethodCallHandler(playerChannel, (
+                      playerCall,
+                    ) async {
+                      if (playerCall.method == 'load') {
+                        await messenger.handlePlatformMessage(
+                          events,
+                          const StandardMethodCodec().encodeSuccessEnvelope({
+                            'processingState': 3,
+                            'updatePosition': 0,
+                            'updateTime': DateTime.now().millisecondsSinceEpoch,
+                            'bufferedPosition': 0,
+                            'duration': 30000000,
+                            'currentIndex': 0,
+                          }),
+                          null,
+                        );
+                        return {'duration': 30000000};
+                      }
+                      return {};
+                    });
+              }
               return {};
-            });
-          }
-          return {};
-        }
-        return {};
-      });
+            }
+            return {};
+          });
     }
   });
 
@@ -85,6 +127,59 @@ void main() {
     getIt.registerSingleton<DownloadService>(MockDownloadService());
     getIt.registerSingleton<AudioHandler>(MockAudioHandler());
   });
+
+  test(
+    'duplicate queue entries retain identity through shuffle and deletion',
+    () async {
+      final handler = getIt<AudioHandler>() as MyAudioHandler;
+      const track = MusicTrack(
+        id: 'a',
+        title: 'Song',
+        artist: 'Artist',
+        url: '/a.mp3',
+        artUrl: '',
+      );
+      await handler.playTracks([track, track, track]);
+      expect(handler.failure.value, isNull);
+      final initial = handler.queue.value
+          .map((item) => item.extras!['entry'])
+          .toList();
+      expect(initial.toSet(), hasLength(3));
+      await handler.setShuffleMode(AudioServiceShuffleMode.all);
+      await handler.playNext(track.toMediaItem());
+      expect(handler.queue.value[1].extras!['entry'], isNot(isIn(initial)));
+      await handler.removeQueueItemAt(1);
+      await handler.setShuffleMode(AudioServiceShuffleMode.none);
+      expect(handler.queue.value.map((item) => item.extras!['entry']), initial);
+      await handler.clearUpcoming();
+      expect(handler.queue.value, hasLength(1));
+      await handler.player.dispose();
+    },
+  );
+
+  test(
+    'Android Auto browses a named playlist and resolves selected tracks',
+    () async {
+      final library = getIt<PlaylistService>();
+      final handler = getIt<AudioHandler>() as MyAudioHandler;
+      const song = MusicTrack(
+        id: 'a/b',
+        title: 'Example',
+        artist: 'Artist',
+        url: '/a.mp3',
+        artUrl: '',
+      );
+      library.playlistsNotifier.value = {
+        'Mix / 1': [song],
+      };
+      final playlist = (await handler.getChildren('playlists')).single;
+      expect(playlist.playable, isFalse);
+      final track = (await handler.getChildren(playlist.id)).single;
+      await handler.playFromMediaId(track.id);
+      expect(handler.mediaItem.value?.id, song.id);
+      await handler.player.dispose();
+    },
+  );
 
   testWidgets('App smoke test', (WidgetTester tester) async {
     // Build our app and trigger a frame.

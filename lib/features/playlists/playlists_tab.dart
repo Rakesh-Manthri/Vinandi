@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'device_library.dart';
 import '../../core/widgets/glass_container.dart';
 import '../../core/theme/neo_shadow.dart';
 import '../../core/theme/app_theme.dart';
@@ -152,6 +153,14 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                       fontSize: 28,
                       fontWeight: FontWeight.bold,
                       letterSpacing: 0.5,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'On this device',
+                    icon: const Icon(Icons.folder_open),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const DeviceLibrary()),
                     ),
                   ),
                   GestureDetector(

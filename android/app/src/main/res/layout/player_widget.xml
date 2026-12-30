@@ -1,0 +1,14 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:gravity="center_vertical" android:orientation="horizontal"
+    android:background="#EB0C1013" android:padding="10dp">
+    <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="wrap_content" android:textColor="#EAC89C" android:textSize="15sp"
+        android:maxLines="2" android:ellipsize="end" android:text="Vinandi"/>
+    <ImageButton android:id="@+id/previous" android:layout_width="44dp" android:layout_height="48dp"
+        android:background="@android:color/transparent" android:contentDescription="Previous" android:src="@android:drawable/ic_media_previous"/>
+    <ImageButton android:id="@+id/toggle" android:layout_width="44dp" android:layout_height="48dp"
+        android:background="@android:color/transparent" android:contentDescription="Play or pause" android:src="@android:drawable/ic_media_play"/>
+    <ImageButton android:id="@+id/next" android:layout_width="44dp" android:layout_height="48dp"
+        android:background="@android:color/transparent" android:contentDescription="Next" android:src="@android:drawable/ic_media_next"/>
+</LinearLayout>

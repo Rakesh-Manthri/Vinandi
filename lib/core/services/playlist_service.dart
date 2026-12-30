@@ -12,22 +12,47 @@ class PlaylistService {
   late final Box _searchHistoryBox;
 
   // Reactively notify UI on change
-  final ValueNotifier<List<MusicTrack>> favoritesNotifier = ValueNotifier<List<MusicTrack>>([]);
-  final ValueNotifier<Map<String, List<MusicTrack>>> playlistsNotifier = ValueNotifier<Map<String, List<MusicTrack>>>( {});
-  final ValueNotifier<List<MusicTrack>> historyNotifier = ValueNotifier<List<MusicTrack>>([]);
+  final ValueNotifier<List<MusicTrack>> favoritesNotifier =
+      ValueNotifier<List<MusicTrack>>([]);
+  final ValueNotifier<Map<String, List<MusicTrack>>> playlistsNotifier =
+      ValueNotifier<Map<String, List<MusicTrack>>>({});
+  final ValueNotifier<List<MusicTrack>> historyNotifier =
+      ValueNotifier<List<MusicTrack>>([]);
   final ValueNotifier<bool> autoplayNotifier = ValueNotifier<bool>(true);
 
   // Quality Settings ('High', 'Medium', 'Low')
-  final ValueNotifier<String> audioQualityNotifier = ValueNotifier<String>('High');
-  final ValueNotifier<String> thumbnailQualityNotifier = ValueNotifier<String>('High');
+  final ValueNotifier<String> audioQualityNotifier = ValueNotifier<String>(
+    'High',
+  );
+  final ValueNotifier<String> thumbnailQualityNotifier = ValueNotifier<String>(
+    'High',
+  );
 
   // Equalizer & Loudness Settings
-  final ValueNotifier<bool> equalizerEnabledNotifier = ValueNotifier<bool>(false);
-  final ValueNotifier<bool> loudnessEnabledNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> equalizerEnabledNotifier = ValueNotifier<bool>(
+    false,
+  );
+  final ValueNotifier<bool> loudnessEnabledNotifier = ValueNotifier<bool>(
+    false,
+  );
   final ValueNotifier<double> loudnessGainNotifier = ValueNotifier<double>(0.0);
-  final ValueNotifier<List<double>> equalizerBandsNotifier = ValueNotifier<List<double>>([]);
-  final ValueNotifier<String> equalizerPresetNotifier = ValueNotifier<String>('Regular');
+  final ValueNotifier<List<double>> equalizerBandsNotifier =
+      ValueNotifier<List<double>>([]);
+  final ValueNotifier<String> equalizerPresetNotifier = ValueNotifier<String>(
+    'Regular',
+  );
 
+  final meshSpeed = ValueNotifier<double>(1);
+  final crossfade = ValueNotifier<bool>(false);
+  void setMeshSpeed(double value) {
+    meshSpeed.value = value;
+    _settingsBox.put('meshSpeed', value);
+  }
+
+  void setCrossfade(bool value) {
+    crossfade.value = value;
+    _settingsBox.put('crossfade', value);
+  }
 
   Future<void> init() async {
     _favoritesBox = await Hive.openBox('FAVOURITES');
@@ -36,23 +61,31 @@ class PlaylistService {
     _historyBox = await Hive.openBox('HISTORY');
     _searchHistoryBox = await Hive.openBox('SEARCH_HISTORY');
 
+    meshSpeed.value = _settingsBox.get('meshSpeed', defaultValue: 1.0);
+    crossfade.value = _settingsBox.get('crossfade', defaultValue: false);
     _loadFavorites();
     _loadPlaylists();
     _loadHistory();
-    autoplayNotifier.value = _settingsBox.get('autoplay', defaultValue: true) as bool;
+    autoplayNotifier.value =
+        _settingsBox.get('autoplay', defaultValue: true) as bool;
     audioQualityNotifier.value = _normalizeQuality(
       _settingsBox.get('audioQuality', defaultValue: 'High'),
     );
     thumbnailQualityNotifier.value = _normalizeQuality(
       _settingsBox.get('thumbnailQuality', defaultValue: 'High'),
     );
-    equalizerEnabledNotifier.value = _settingsBox.get('equalizerEnabled', defaultValue: false) as bool;
-    loudnessEnabledNotifier.value = _settingsBox.get('loudnessEnabled', defaultValue: false) as bool;
-    loudnessGainNotifier.value = (_settingsBox.get('loudnessGain', defaultValue: 0.0) as num).toDouble();
+    equalizerEnabledNotifier.value =
+        _settingsBox.get('equalizerEnabled', defaultValue: false) as bool;
+    loudnessEnabledNotifier.value =
+        _settingsBox.get('loudnessEnabled', defaultValue: false) as bool;
+    loudnessGainNotifier.value =
+        (_settingsBox.get('loudnessGain', defaultValue: 0.0) as num).toDouble();
     equalizerBandsNotifier.value = List<double>.from(
-      (_settingsBox.get('equalizerBands', defaultValue: <double>[]) as List).map((e) => (e as num).toDouble()),
+      (_settingsBox.get('equalizerBands', defaultValue: <double>[]) as List)
+          .map((e) => (e as num).toDouble()),
     );
-    equalizerPresetNotifier.value = _settingsBox.get('equalizerPreset', defaultValue: 'Regular') as String;
+    equalizerPresetNotifier.value =
+        _settingsBox.get('equalizerPreset', defaultValue: 'Regular') as String;
 
     // Listen to Hive events to reactively sync ValueNotifiers
     _favoritesBox.listenable().addListener(() {
@@ -137,7 +170,10 @@ class PlaylistService {
   void _loadFavorites() {
     try {
       final List<MusicTrack> tracks = _favoritesBox.values
-          .map((item) => MusicTrack.fromJson(Map<String, dynamic>.from(item as Map)))
+          .map(
+            (item) =>
+                MusicTrack.fromJson(Map<String, dynamic>.from(item as Map)),
+          )
           .toList();
       favoritesNotifier.value = tracks;
     } catch (e) {
@@ -170,7 +206,10 @@ class PlaylistService {
         if (data is Map) {
           final songsList = data['songs'] as List? ?? [];
           loadedPlaylists[name as String] = songsList
-              .map((item) => MusicTrack.fromJson(Map<String, dynamic>.from(item as Map)))
+              .map(
+                (item) =>
+                    MusicTrack.fromJson(Map<String, dynamic>.from(item as Map)),
+              )
               .toList();
         }
       });
@@ -214,10 +253,15 @@ class PlaylistService {
       ...Map<String, dynamic>.from(playlistData),
       'songs': songsList,
     });
-    debugPrint('🎵 Track "${track.title}" added to playlist "$playlistName" (Hive)');
+    debugPrint(
+      '🎵 Track "${track.title}" added to playlist "$playlistName" (Hive)',
+    );
   }
 
-  Future<void> removeTrackFromPlaylist(String playlistName, MusicTrack track) async {
+  Future<void> removeTrackFromPlaylist(
+    String playlistName,
+    MusicTrack track,
+  ) async {
     final playlistData = _playlistsBox.get(playlistName);
     if (playlistData == null || playlistData is! Map) return;
 
@@ -228,7 +272,9 @@ class PlaylistService {
       ...Map<String, dynamic>.from(playlistData),
       'songs': songsList,
     });
-    debugPrint('🎵 Track "${track.title}" removed from playlist "$playlistName" (Hive)');
+    debugPrint(
+      '🎵 Track "${track.title}" removed from playlist "$playlistName" (Hive)',
+    );
   }
 
   // --- History Management ---
@@ -250,7 +296,9 @@ class PlaylistService {
       'lastPlayed': DateTime.now().millisecondsSinceEpoch,
       'playCount': playCount,
     });
-    debugPrint('🎵 Track "${track.title}" logged to history. Play count: $playCount');
+    debugPrint(
+      '🎵 Track "${track.title}" logged to history. Play count: $playCount',
+    );
   }
 
   Future<void> removeTrackFromHistory(MusicTrack track) async {
@@ -272,7 +320,11 @@ class PlaylistService {
         return timeB.compareTo(timeA); // Descending
       });
       return items
-          .map((item) => MusicTrack.fromJson(Map<String, dynamic>.from(item['track'] as Map)))
+          .map(
+            (item) => MusicTrack.fromJson(
+              Map<String, dynamic>.from(item['track'] as Map),
+            ),
+          )
           .take(20) // Limit to top 20 recent
           .toList();
     } catch (e) {
@@ -290,7 +342,11 @@ class PlaylistService {
         return timeB.compareTo(timeA); // Descending
       });
       return items
-          .map((item) => MusicTrack.fromJson(Map<String, dynamic>.from(item['track'] as Map)))
+          .map(
+            (item) => MusicTrack.fromJson(
+              Map<String, dynamic>.from(item['track'] as Map),
+            ),
+          )
           .toList();
     } catch (e) {
       debugPrint('Error getting full history: $e');
@@ -307,7 +363,11 @@ class PlaylistService {
         return countB.compareTo(countA); // Descending by playCount
       });
       final tracks = items
-          .map((item) => MusicTrack.fromJson(Map<String, dynamic>.from(item['track'] as Map)))
+          .map(
+            (item) => MusicTrack.fromJson(
+              Map<String, dynamic>.from(item['track'] as Map),
+            ),
+          )
           .take(30)
           .toList();
       tracks.shuffle(); // Shuffle for variety
@@ -325,7 +385,9 @@ class PlaylistService {
       final values = _searchHistoryBox.values.cast<String>().toList();
       final filtered = filter == null || filter.trim().isEmpty
           ? values
-          : values.where((el) => el.toLowerCase().contains(filter.toLowerCase())).toList();
+          : values
+                .where((el) => el.toLowerCase().contains(filter.toLowerCase()))
+                .toList();
       // Reverse to show the most recent first
       return filtered.reversed
           .map((el) => {'type': 'TEXT', 'query': el, 'isHistory': true})
@@ -353,27 +415,33 @@ class PlaylistService {
   List<MusicTrack> getForgottenFavorites() {
     try {
       final items = _historyBox.values.whereType<Map>().toList();
-      if (items.length < 4) return []; // Require some history to construct favorites
-      
+      if (items.length < 4) {
+        return []; // Require some history to construct favorites
+      }
+
       // Sort by play count descending
       items.sort((a, b) {
         final countA = a['playCount'] as int? ?? 0;
         final countB = b['playCount'] as int? ?? 0;
         return countB.compareTo(countA);
       });
-      
+
       // Take the top 50% most played tracks
       final topHalf = items.take((items.length / 2).ceil()).toList();
-      
+
       // Sort that subset by lastPlayed timestamp ascending (oldest first)
       topHalf.sort((a, b) {
         final timeA = a['lastPlayed'] as int? ?? 0;
         final timeB = b['lastPlayed'] as int? ?? 0;
         return timeA.compareTo(timeB);
       });
-      
+
       return topHalf
-          .map((item) => MusicTrack.fromJson(Map<String, dynamic>.from(item['track'] as Map)))
+          .map(
+            (item) => MusicTrack.fromJson(
+              Map<String, dynamic>.from(item['track'] as Map),
+            ),
+          )
           .take(20)
           .toList();
     } catch (e) {

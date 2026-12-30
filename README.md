@@ -8,6 +8,14 @@ A modern, glassmorphic Flutter music player for streaming YouTube Music and play
 
 ---
 
+## App preview
+
+<img src="docs/library.png" width="260" alt="Library with sample playlists"> <img src="docs/settings.png" width="260" alt="Playback settings">
+
+[Watch the UI demo](docs/vinandi.mp4) · [Android releases](https://github.com/Rakesh-Manthri/Vinandi/releases)
+
+Captured with Flutter's test renderer and sample data. For Obtainium, select the GitHub repository and filter APKs by `Vinandi-universal.apk`.
+
 ## Features
 
 - **Home & Discovery**:
@@ -80,8 +88,8 @@ lib/
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/<your-username>/vinandi.git
-   cd vinandi
+   git clone https://github.com/Rakesh-Manthri/Vinandi.git
+   cd Vinandi
    ```
 
 2. Install dependencies:
@@ -97,7 +105,21 @@ lib/
 ### Platform Notes
 
 - **Equalizer & Loudness Enhancer**: Uses Android's native audio effects (`AndroidEqualizer` and `AndroidLoudnessEnhancer`). Non-Android platforms gracefully display an informational fallback in the Equalizer screen.
-- **Release Signing**: Before publishing Android release builds, configure your own `applicationId` and release signing config in `android/app/build.gradle.kts` (and keep `key.properties` / `.keystore` / `.jks` files untracked).
+
+### Android release signing
+
+For local testing, run `flutter build apk --release --split-per-abi`. With no signing settings, Gradle signs the APKs with the local debug key. These APKs are for testing only. Android requires the same signing key for in-place upgrades.
+
+For production, supply the four environment variables below or create the ignored file `android/key.properties`. Environment variables take precedence. Gradle rejects incomplete settings and missing keystore files before packaging.
+
+| Environment variable | Property in `android/key.properties` |
+| --- | --- |
+| `VINANDI_KEYSTORE` | `storeFile` (absolute path or relative to `android/app`) |
+| `VINANDI_STORE_PASSWORD` | `storePassword` |
+| `VINANDI_KEY_ALIAS` | `keyAlias` |
+| `VINANDI_KEY_PASSWORD` | `keyPassword` |
+
+GitHub Actions requires `VINANDI_KEYSTORE_BASE64` and the three password and alias secrets for tagged releases. Keep the signing key backed up outside the repository.
 
 ---
 

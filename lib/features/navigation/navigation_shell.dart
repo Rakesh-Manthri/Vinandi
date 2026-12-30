@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:file_picker/file_picker.dart';
+import '../../core/services/backup.dart';
 
 import '../../core/widgets/mesh_background.dart';
 import '../../core/widgets/glass_container.dart';
@@ -12,7 +14,6 @@ import '../../core/services/audio_handler.dart';
 import '../../core/models/track.dart';
 import '../../core/models/position_data.dart';
 import '../../core/services/playlist_service.dart';
-
 
 import '../home/home_tab.dart';
 import '../search/search_tab.dart';
@@ -31,6 +32,7 @@ class NavigationShell extends StatefulWidget {
 
 class _NavigationShellState extends State<NavigationShell> {
   final _audioHandler = getIt<AudioHandler>() as MyAudioHandler;
+  late final StreamSubscription<MediaItem?> _mediaUpdates;
   MusicTrack? _currentTrack;
   int _currentIndex = 0;
 
@@ -38,14 +40,38 @@ class _NavigationShellState extends State<NavigationShell> {
   void initState() {
     super.initState();
     // Listen to background service track updates to sync UI metadata
-    _audioHandler.mediaItem.listen((item) {
-      if (mounted) {
-        setState(() {
-          _currentTrack = item?.toMusicTrack();
+    _mediaUpdates = _audioHandler.mediaItem
+        .distinct((a, b) => identical(a, b))
+        .listen((item) {
+          if (mounted) {
+            setState(() {
+              _currentTrack = item?.toMusicTrack();
+            });
+          }
         });
-      }
-    });
+    _audioHandler.failure.addListener(_showFailure);
     _initAudio();
+  }
+
+  void _showFailure() {
+    if (!mounted || _audioHandler.failure.value == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Expanded(child: Text(_audioHandler.failure.value!)),
+            TextButton(
+              onPressed: _audioHandler.retry,
+              child: const Text('Retry'),
+            ),
+            TextButton(
+              onPressed: _audioHandler.skipToNext,
+              child: const Text('Skip'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _initAudio() async {
@@ -81,16 +107,17 @@ class _NavigationShellState extends State<NavigationShell> {
         final List<MusicTrack> importedTracks = [];
         for (final file in result.files) {
           if (file.path != null) {
-            final filePath = file.path!;
+            final filePath = await LibraryBackup.pickAudio(file.path!);
             final fileName = file.name;
-            final trackName = fileName.split('.').first;
+            final trackName = fileName.replaceFirst(RegExp(r'\.[^./]+$'), '');
 
             final track = MusicTrack(
               id: filePath,
               title: trackName,
               artist: 'Local Track',
+              folder: 'Imports',
               url: filePath,
-              artUrl: 'https://picsum.photos/300/300?random=${filePath.hashCode.abs()}',
+              artUrl: '',
               isAsset: false,
             );
 
@@ -100,7 +127,7 @@ class _NavigationShellState extends State<NavigationShell> {
         }
 
         if (importedTracks.isNotEmpty) {
-          await _audioHandler.playTrack(importedTracks.first);
+          await _audioHandler.playTracks(importedTracks);
         }
       }
     } catch (e) {
@@ -110,20 +137,23 @@ class _NavigationShellState extends State<NavigationShell> {
 
   Stream<PositionData> get _positionDataStream =>
       Rx.combineLatest3<Duration, Duration, Duration?, PositionData>(
-          _audioHandler.player.positionStream,
-          _audioHandler.player.bufferedPositionStream,
-          _audioHandler.player.durationStream,
-          (position, bufferedPosition, duration) => PositionData(
-              position, bufferedPosition, duration ?? Duration.zero));
+        _audioHandler.positions,
+        _audioHandler.player.bufferedPositionStream,
+        _audioHandler.player.durationStream,
+        (position, bufferedPosition, duration) =>
+            PositionData(position, bufferedPosition, duration ?? Duration.zero),
+      );
 
   @override
   void dispose() {
+    _mediaUpdates.cancel();
+    _audioHandler.failure.removeListener(_showFailure);
     super.dispose();
   }
 
   void _showNowPlayingScreen() {
     if (_currentTrack == null) return;
-    
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -131,10 +161,13 @@ class _NavigationShellState extends State<NavigationShell> {
       builder: (context) {
         return SizedBox(
           height: MediaQuery.of(context).size.height,
-          child: NowPlayingScreen(
-            player: _audioHandler.player,
-            track: _currentTrack!,
-            positionDataStream: _positionDataStream,
+          child: StreamBuilder<MediaItem?>(
+            stream: _audioHandler.mediaItem,
+            builder: (context, item) => NowPlayingScreen(
+              player: _audioHandler.player,
+              track: item.data?.toMusicTrack() ?? _currentTrack!,
+              positionDataStream: _positionDataStream,
+            ),
           ),
         );
       },
@@ -156,7 +189,9 @@ class _NavigationShellState extends State<NavigationShell> {
   @override
   Widget build(BuildContext context) {
     final bottomPadding = MediaQuery.of(context).padding.bottom;
-    final double clearance = (_currentTrack != null ? 120.0 : 64.0) + (bottomPadding > 0 ? bottomPadding - 20.0 : 0.0);
+    final double clearance =
+        (_currentTrack != null ? 120.0 : 64.0) +
+        (bottomPadding > 0 ? bottomPadding - 20.0 : 0.0);
 
     return Scaffold(
       body: MeshBackground(
@@ -175,8 +210,10 @@ class _NavigationShellState extends State<NavigationShell> {
                         onPickLocalAudio: _pickLocalAudio,
                         onPlayTrack: _playTrack,
                         currentTrack: _currentTrack,
-                        onNavigateToSearch: () => setState(() => _currentIndex = 1),
-                        onNavigateToPlaylists: () => setState(() => _currentIndex = 2),
+                        onNavigateToSearch: () =>
+                            setState(() => _currentIndex = 1),
+                        onNavigateToPlaylists: () =>
+                            setState(() => _currentIndex = 2),
                         onNavigateToFavorites: _navigateToFavorites,
                       ),
                       SearchTab(
@@ -189,7 +226,7 @@ class _NavigationShellState extends State<NavigationShell> {
                   ),
                 ),
               ),
-              
+
               // Bottom Floating Players & Controllers Layout
               Align(
                 alignment: Alignment.bottomCenter,
@@ -209,7 +246,7 @@ class _NavigationShellState extends State<NavigationShell> {
                           );
                         },
                       ),
-                    
+
                     const SizedBox(height: 10),
                     // Bottom Navigation Bar
                     _buildBottomNavBar(),
@@ -226,7 +263,7 @@ class _NavigationShellState extends State<NavigationShell> {
   Widget _buildBottomNavBar() {
     final bottomPadding = MediaQuery.of(context).padding.bottom;
     final double bottomMargin = bottomPadding > 0 ? bottomPadding : 20.0;
-    
+
     return Container(
       margin: EdgeInsets.fromLTRB(16, 0, 16, bottomMargin),
       child: GlassContainer(
@@ -252,8 +289,8 @@ class _NavigationShellState extends State<NavigationShell> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     // Resolve contrasting inactive element states based on ambient illumination
-    final Color inactiveColor = isDark 
-        ? Colors.white.withValues(alpha: 0.45) 
+    final Color inactiveColor = isDark
+        ? Colors.white.withValues(alpha: 0.45)
         : VinandiTheme.darkBg.withValues(alpha: 0.45);
 
     // Give the selected bubble pill texture context matching the reference design
@@ -267,7 +304,8 @@ class _NavigationShellState extends State<NavigationShell> {
           _currentIndex = index;
         });
       },
-      behavior: HitTestBehavior.opaque, // Ensures the entire touch zone registers clicks cleanly
+      behavior: HitTestBehavior
+          .opaque, // Ensures the entire touch zone registers clicks cleanly
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 250),
         curve: Curves.fastOutSlowIn,
@@ -276,9 +314,11 @@ class _NavigationShellState extends State<NavigationShell> {
           color: isSelected ? activePillBg : Colors.transparent,
           borderRadius: BorderRadius.circular(20),
           // Subtle edge lighting on the active tab item itself
-          border: isSelected 
+          border: isSelected
               ? Border.all(
-                  color: VinandiTheme.gold.withValues(alpha: isDark ? 0.2 : 0.4),
+                  color: VinandiTheme.gold.withValues(
+                    alpha: isDark ? 0.2 : 0.4,
+                  ),
                   width: 1,
                 )
               : null,
@@ -296,7 +336,11 @@ class _NavigationShellState extends State<NavigationShell> {
               Text(
                 label,
                 style: TextStyle(
-                  color: isDark ? VinandiTheme.gold : const Color(0xFF9E774C), // Slightly deeper gold for high legibility in light mode
+                  color: isDark
+                      ? VinandiTheme.gold
+                      : const Color(
+                          0xFF9E774C,
+                        ), // Slightly deeper gold for high legibility in light mode
                   fontSize: 13,
                   fontWeight: FontWeight.bold,
                   letterSpacing: -0.2,

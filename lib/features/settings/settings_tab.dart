@@ -1,9 +1,16 @@
 import 'package:flutter/material.dart';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:file_picker/file_picker.dart';
+import '../../core/services/backup.dart';
 import '../../core/widgets/glass_container.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/di/service_locator.dart';
 import '../../core/services/playlist_service.dart';
 import 'equalizer_screen.dart';
+import 'listening_screen.dart';
 
 class SettingsTab extends StatefulWidget {
   const SettingsTab({super.key});
@@ -13,7 +20,92 @@ class SettingsTab extends StatefulWidget {
 }
 
 class _SettingsTabState extends State<SettingsTab> {
-  double _gradSpeed = 1.0;
+  Future<void> _run(Future<String?> Function() action) async {
+    String? result;
+    try {
+      result = await action();
+    } catch (e) {
+      result = 'Could not complete the action. Check the file or connection.';
+    }
+    if (mounted && result != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(result)));
+    }
+  }
+
+  Future<String?> _updates() async {
+    final res = await http
+        .get(
+          Uri.https(
+            'api.github.com',
+            '/repos/Rakesh-Manthri/Vinandi/releases/latest',
+          ),
+        )
+        .timeout(const Duration(seconds: 10));
+    if (res.statusCode == 404) return 'No stable releases yet';
+    if (res.statusCode != 200) throw const FormatException();
+    final data = jsonDecode(res.body);
+    final current = (await PackageInfo.fromPlatform()).version
+        .split('.')
+        .map(int.parse)
+        .toList();
+    final next = (data['tag_name'] as String)
+        .replaceFirst(RegExp('^v'), '')
+        .split('.')
+        .map(int.parse)
+        .toList();
+    for (int i = 0; i < 3; i++) {
+      if (next[i] < current[i]) break;
+      if (next[i] > current[i]) {
+        await launchUrl(
+          Uri.parse(data['html_url']),
+          mode: LaunchMode.externalApplication,
+        );
+        return null;
+      }
+    }
+    return 'Vinandi is up to date';
+  }
+
+  Future<String?> _relink() async {
+    final tracks = {
+      for (final t in [
+        ...settings.favoritesNotifier.value,
+        ...settings.historyNotifier.value,
+        ...settings.playlistsNotifier.value.values.expand((v) => v),
+      ])
+        if (t.url.startsWith('/') || t.url.startsWith('content:')) t.id: t,
+    };
+    if (tracks.isEmpty) return 'No local tracks to relink';
+    final id = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => ListView(
+        children: [
+          for (final t in tracks.values)
+            ListTile(
+              title: Text(t.title),
+              subtitle: Text(t.url),
+              onTap: () => Navigator.pop(context, t.id),
+            ),
+        ],
+      ),
+    );
+    if (id == null) return null;
+    final path = (await FilePicker.pickFiles(
+      type: FileType.audio,
+    ))?.files.single.path;
+    if (path == null) return null;
+    final updated = await LibraryBackup.pickAudio(path);
+    await LibraryBackup.restore(
+      LibraryBackup.export(),
+      relinkId: id,
+      path: updated,
+    );
+    return 'Track relinked';
+  }
+
+  final settings = getIt<PlaylistService>();
 
   @override
   Widget build(BuildContext context) {
@@ -61,10 +153,11 @@ class _SettingsTabState extends State<SettingsTab> {
                 _buildSliderSetting(
                   title: 'Mesh Gradient Speed',
                   subtitle: 'Speed factor of floating mesh colors',
-                  value: _gradSpeed,
+                  value: settings.meshSpeed.value,
                   min: 0.1,
                   max: 3.0,
-                  onChanged: (val) => setState(() => _gradSpeed = val),
+                  onChanged: (val) =>
+                      setState(() => settings.setMeshSpeed(val)),
                   icon: Icons.speed_rounded,
                   textColor: textColor,
                   subTextColor: mutedTextColor,
@@ -72,6 +165,13 @@ class _SettingsTabState extends State<SettingsTab> {
                 ),
                 const SizedBox(height: 24),
                 _buildHeader('Audio Settings', subTextColor),
+                SwitchListTile(
+                  title: const Text('Local crossfade'),
+                  subtitle: const Text('3 seconds for supported files at 1×'),
+                  value: settings.crossfade.value,
+                  onChanged: (value) =>
+                      setState(() => settings.setCrossfade(value)),
+                ),
                 const SizedBox(height: 12),
                 _buildClickableSetting(
                   title: 'Equalizer Support',
@@ -92,7 +192,8 @@ class _SettingsTabState extends State<SettingsTab> {
                 ),
                 const SizedBox(height: 12),
                 ValueListenableBuilder<String>(
-                  valueListenable: getIt<PlaylistService>().audioQualityNotifier,
+                  valueListenable:
+                      getIt<PlaylistService>().audioQualityNotifier,
                   builder: (context, audioQuality, child) {
                     return _buildDropdownSetting(
                       title: 'Audio Quality',
@@ -100,7 +201,9 @@ class _SettingsTabState extends State<SettingsTab> {
                       value: audioQuality,
                       options: PlaylistService.qualityOptions,
                       onChanged: (val) {
-                        if (val != null) getIt<PlaylistService>().setAudioQuality(val);
+                        if (val != null) {
+                          getIt<PlaylistService>().setAudioQuality(val);
+                        }
                       },
                       icon: Icons.high_quality_rounded,
                       textColor: textColor,
@@ -112,7 +215,8 @@ class _SettingsTabState extends State<SettingsTab> {
                 ),
                 const SizedBox(height: 12),
                 ValueListenableBuilder<String>(
-                  valueListenable: getIt<PlaylistService>().thumbnailQualityNotifier,
+                  valueListenable:
+                      getIt<PlaylistService>().thumbnailQualityNotifier,
                   builder: (context, thumbnailQuality, child) {
                     return _buildDropdownSetting(
                       title: 'Thumbnail Quality',
@@ -120,7 +224,9 @@ class _SettingsTabState extends State<SettingsTab> {
                       value: thumbnailQuality,
                       options: PlaylistService.qualityOptions,
                       onChanged: (val) {
-                        if (val != null) getIt<PlaylistService>().setThumbnailQuality(val);
+                        if (val != null) {
+                          getIt<PlaylistService>().setThumbnailQuality(val);
+                        }
                       },
                       icon: Icons.image_rounded,
                       textColor: textColor,
@@ -138,7 +244,8 @@ class _SettingsTabState extends State<SettingsTab> {
                       title: 'Autoplay Similar Songs',
                       subtitle: 'Automatically play recommended related tracks',
                       value: autoplayEnabled,
-                      onChanged: (val) => getIt<PlaylistService>().setAutoplay(val),
+                      onChanged: (val) =>
+                          getIt<PlaylistService>().setAutoplay(val),
                       icon: Icons.recommend_rounded,
                       textColor: textColor,
                       subTextColor: mutedTextColor,
@@ -148,12 +255,66 @@ class _SettingsTabState extends State<SettingsTab> {
                   },
                 ),
                 const SizedBox(height: 24),
+                _buildHeader('Library & updates', subTextColor),
+                ListTile(
+                  title: const Text('Listening stats & ListenBrainz'),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const ListeningScreen()),
+                  ),
+                ),
+                ListTile(
+                  title: const Text('Back up library'),
+                  onTap: () => _run(() => LibraryBackup.transfer()),
+                ),
+                ListTile(
+                  title: const Text('Export playlist'),
+                  onTap: () async {
+                    final names = settings.playlistsNotifier.value.keys;
+                    final name = await showModalBottomSheet<String>(
+                      context: context,
+                      builder: (context) => ListView(
+                        children: [
+                          if (names.isEmpty)
+                            const ListTile(
+                              title: Text('Create a playlist first'),
+                            ),
+                          for (final name in names)
+                            ListTile(
+                              title: Text(name),
+                              onTap: () => Navigator.pop(context, name),
+                            ),
+                        ],
+                      ),
+                    );
+                    if (name != null) {
+                      await _run(() => LibraryBackup.transfer(playlist: name));
+                    }
+                  },
+                ),
+                ListTile(
+                  title: const Text('Import playlist or restore backup'),
+                  subtitle: const Text(
+                    'Merge library and apply saved settings',
+                  ),
+                  onTap: () =>
+                      _run(() => LibraryBackup.transfer(restoreFile: true)),
+                ),
+                ListTile(
+                  title: const Text('Relink local track'),
+                  onTap: () => _run(_relink),
+                ),
+                ListTile(
+                  title: const Text('Check for updates'),
+                  onTap: () => _run(_updates),
+                ),
                 _buildHeader('General Info', subTextColor),
                 const SizedBox(height: 12),
                 _buildInfoCard(
                   title: 'Vinandi Player',
-                  version: 'v1.0.0 (Premium Build)',
-                  description: 'A hardware-accelerated, glassmorphic music player built with Flutter.',
+                  version: 'v1.1.0',
+                  description:
+                      'A hardware-accelerated, glassmorphic music player built with Flutter.',
                   icon: Icons.info_outline_rounded,
                   textColor: textColor,
                   subTextColor: mutedTextColor,
@@ -213,7 +374,11 @@ class _SettingsTabState extends State<SettingsTab> {
               children: [
                 Text(
                   title,
-                  style: TextStyle(color: textColor, fontSize: 16, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -271,7 +436,11 @@ class _SettingsTabState extends State<SettingsTab> {
                 children: [
                   Text(
                     title,
-                    style: TextStyle(color: textColor, fontSize: 16, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -322,7 +491,11 @@ class _SettingsTabState extends State<SettingsTab> {
               children: [
                 Text(
                   title,
-                  style: TextStyle(color: textColor, fontSize: 16, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -337,7 +510,11 @@ class _SettingsTabState extends State<SettingsTab> {
               value: value,
               dropdownColor: isDark ? const Color(0xFF1E262C) : Colors.white,
               icon: Icon(Icons.arrow_drop_down, color: textColor),
-              style: TextStyle(color: textColor, fontSize: 14, fontWeight: FontWeight.bold),
+              style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                color: textColor,
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+              ),
               items: options.map((String option) {
                 return DropdownMenuItem<String>(
                   value: option,
@@ -388,7 +565,11 @@ class _SettingsTabState extends State<SettingsTab> {
                   children: [
                     Text(
                       title,
-                      style: TextStyle(color: textColor, fontSize: 16, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        color: textColor,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -458,7 +639,11 @@ class _SettingsTabState extends State<SettingsTab> {
                   children: [
                     Text(
                       title,
-                      style: TextStyle(color: textColor, fontSize: 16, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        color: textColor,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     Text(
                       version,
@@ -469,7 +654,11 @@ class _SettingsTabState extends State<SettingsTab> {
                 const SizedBox(height: 8),
                 Text(
                   description,
-                  style: TextStyle(color: descriptionColor, fontSize: 13, height: 1.4),
+                  style: TextStyle(
+                    color: descriptionColor,
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
                 ),
               ],
             ),
