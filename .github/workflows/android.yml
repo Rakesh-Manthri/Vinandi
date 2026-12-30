@@ -24,6 +24,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Check packaging script
+        run: bash -n tool/package-apks.sh
       - name: Select release version
         id: version
         if: github.event_name != 'pull_request'
@@ -93,14 +95,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null &&
+             gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists for $TAG"
+            exit 0
+          fi
           if git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null; then
             [[ "$(git rev-list -1 "refs/tags/$TAG")" == "$(git rev-parse HEAD)" ]] || exit 1
           fi
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release already exists for $TAG"
-          else
-            echo 'build=true' >> "$GITHUB_OUTPUT"
-          fi
+          echo 'build=true' >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
         if: steps.check.outputs.build == 'true'
         with: {distribution: temurin, java-version: '17'}
@@ -133,4 +136,7 @@ jobs:
         if: steps.check.outputs.build == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Vinandi $TAG" --generate-notes
+        run: |
+          gh release create "$TAG" dist/Vinandi-*.apk dist/SHA256SUMS \
+            --target "$GITHUB_SHA" --title "Vinandi $TAG" --generate-notes \
+            --notes "Choose Vinandi-universal.apk for any supported Android phone, or Vinandi-arm64-v8a.apk for most recent phones. Use SHA256SUMS to check downloads."
