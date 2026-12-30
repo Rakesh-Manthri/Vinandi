@@ -30,7 +30,6 @@ class MiniPlayer extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 16),
         child: GlassContainer(
-          blur: 20,
           opacity: 0.18,
           padding: EdgeInsets.zero,
           borderRadius: BorderRadius.circular(24),
@@ -50,6 +49,7 @@ class MiniPlayer extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                       child: Image.network(
                         track.artUrl,
+                        cacheWidth: 144,
                         width: 44,
                         height: 44,
                         fit: BoxFit.cover,

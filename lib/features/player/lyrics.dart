@@ -92,6 +92,21 @@ Future<List<Cue>> lyricsFor(MusicTrack track, Duration? duration) async {
   return parseLyrics(raw);
 }
 
+int activeCue(List<Cue> cues, Duration now) {
+  var low = 0;
+  var high = cues.length;
+  while (low < high) {
+    final mid = (low + high) ~/ 2;
+    final time = cues[mid].time;
+    if (time == null || time > now) {
+      high = mid;
+    } else {
+      low = mid + 1;
+    }
+  }
+  return low - 1;
+}
+
 class Lyrics extends StatefulWidget {
   final MusicTrack track;
   final MyAudioHandler handler;
@@ -103,7 +118,23 @@ class Lyrics extends StatefulWidget {
 class _LyricsState extends State<Lyrics> {
   final scroll = ScrollController();
   int active = -1;
-  late final lines = lyricsFor(widget.track, widget.handler.player.duration);
+  late Future<List<Cue>> lines = _load();
+  List<List<RegExpMatch>> words = [];
+  Stream<({int line, int word})>? changes;
+
+  Future<List<Cue>> _load() async {
+    final cues = await lyricsFor(widget.track, widget.handler.player.duration);
+    words = [for (final cue in cues) _word.allMatches(cue.text).toList()];
+    if (cues.isNotEmpty && cues.first.time != null) {
+      changes = widget.handler.positions.map((now) {
+        final line = activeCue(cues, now);
+        final word = line < 0 ? -1 : words[line].lastIndexWhere((m) => _time(m) <= now);
+        return (line: line, word: word);
+      }).distinct();
+    }
+    return cues;
+  }
+
   @override
   void dispose() {
     scroll.dispose();
@@ -115,24 +146,25 @@ class _LyricsState extends State<Lyrics> {
     future: lines,
     builder: (context, s) {
       if (s.hasError) {
-        return const Center(
-          child: Text('Lyrics unavailable offline or service unreachable'),
+        return Center(
+          child: TextButton.icon(
+            onPressed: () => setState(() => lines = _load()),
+            icon: const Icon(Icons.refresh),
+            label: const Text('Retry lyrics'),
+          ),
         );
       }
       if (!s.hasData) return const Center(child: CircularProgressIndicator());
       final cues = s.data!;
       if (cues.isEmpty) return const Center(child: Text('No lyrics found'));
-      return StreamBuilder<Duration>(
-        stream: widget.handler.positions,
+      return StreamBuilder<({int line, int word})>(
+        stream: changes,
         builder: (context, pos) {
-          final now = pos.data ?? Duration.zero;
-          final next = cues.lastIndexWhere(
-            (l) => l.time != null && l.time! <= now,
-          );
+          final next = pos.data?.line ?? -1;
           if (active != next) {
             active = next;
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (scroll.hasClients) {
+              if (mounted && scroll.hasClients) {
                 scroll.animateTo(
                   (active * 76.0 - 76).clamp(
                     0,
@@ -150,22 +182,22 @@ class _LyricsState extends State<Lyrics> {
             itemExtent: 76,
             itemBuilder: (context, i) {
               final cue = cues[i];
-              final words = _word.allMatches(cue.text).toList();
+              final markers = words[i];
               final spans = <TextSpan>[];
               int offset = 0;
-              for (final word in words) {
+              for (final (index, word) in markers.indexed) {
                 spans.add(
                   TextSpan(text: cue.text.substring(offset, word.start)),
                 );
                 offset = word.end;
-                final end = words.last == word
+                final end = index == markers.length - 1
                     ? cue.text.length
-                    : words[words.indexOf(word) + 1].start;
+                    : markers[index + 1].start;
                 spans.add(
                   TextSpan(
                     text: cue.text.substring(offset, end),
                     style: TextStyle(
-                      color: i == active && _time(word) <= now
+                      color: i == active && index <= (pos.data?.word ?? -1)
                           ? Colors.amber
                           : null,
                     ),

@@ -27,7 +27,6 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
           backgroundColor: Colors.transparent,
           contentPadding: EdgeInsets.zero,
           content: GlassContainer(
-            blur: 20,
             opacity: Theme.of(context).brightness == Brightness.dark
                 ? 0.1
                 : 0.5,
@@ -166,7 +165,6 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                   GestureDetector(
                     onTap: _showCreatePlaylistDialog,
                     child: GlassContainer(
-                      blur: 15,
                       opacity: Theme.of(context).brightness == Brightness.dark
                           ? 0.2
                           : 0.1,
@@ -198,7 +196,6 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                       return GestureDetector(
                         onTap: _showCreatePlaylistDialog,
                         child: GlassContainer(
-                          blur: 15,
                           opacity:
                               Theme.of(context).brightness == Brightness.dark
                               ? 0.05
@@ -314,7 +311,6 @@ class _PlaylistsTabState extends State<PlaylistsTab> {
                         }
                       },
                       child: GlassContainer(
-                        blur: 15,
                         opacity: 0.1,
                         padding: const EdgeInsets.all(16),
                         borderRadius: BorderRadius.circular(28),

@@ -44,7 +44,9 @@ class _HomeTabState extends State<HomeTab> {
   List<MusicTrack> _forgottenFavorites = [];
   List<MusicTrack> _similarRecommendations = [];
 
-  List<Map<String, dynamic>> _dynamicSections = [];
+  List<({String title, List<MusicTrack> tracks, List<MusicAlbum> albums})>
+      _dynamicSections = [];
+  int _loadId = 0;
   bool _isLoadingHighlights = true;
   bool _isLoadingFeed = true;
   String? _highlightsError;
@@ -76,6 +78,7 @@ class _HomeTabState extends State<HomeTab> {
 
   Future<void> _loadHomepageData() async {
     if (!mounted) return;
+    final loadId = ++_loadId;
     setState(() {
       _quickPicksController?.dispose();
       _quickPicksController = null;
@@ -101,7 +104,7 @@ class _HomeTabState extends State<HomeTab> {
         _youtubeService.getPopularAlbums(),
         _youtubeService.getTrendingSongs(),
       ]);
-      if (mounted) {
+      if (mounted && _loadId == loadId) {
         setState(() {
           _latestReleases = results[0] as List<MusicTrack>;
           _popularAlbums = results[1] as List<MusicAlbum>;
@@ -110,7 +113,7 @@ class _HomeTabState extends State<HomeTab> {
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && _loadId == loadId) {
         setState(() {
           _highlightsError = e.toString();
           _isLoadingHighlights = false;
@@ -118,11 +121,12 @@ class _HomeTabState extends State<HomeTab> {
       }
     }
 
+    if (!mounted || _loadId != loadId) return;
     try {
-      if (historyQuickPicks.isNotEmpty) {
-        final seedSong = historyQuickPicks.first;
-        final recs = await _youtubeService.getRecommendations(seedSong.id);
-        if (mounted) {
+      final seedSong = historyQuickPicks.where((t) => t.isYouTube).firstOrNull;
+      if (seedSong != null) {
+        final recs = await _youtubeService.getRecommendations(seedSong.sourceId);
+        if (mounted && _loadId == loadId) {
           setState(() {
             _similarRecommendations = recs.take(15).toList();
           });
@@ -132,20 +136,29 @@ class _HomeTabState extends State<HomeTab> {
       debugPrint('Error loading similar recommendations: $e');
     }
 
+    if (!mounted || _loadId != loadId) return;
     try {
       final feed = await _youtubeService.getHomeFeed();
-      if (mounted) {
+      if (mounted && _loadId == loadId) {
         setState(() {
           final rawSections = feed['sections'] as List<dynamic>? ?? [];
           _dynamicSections = rawSections
               .whereType<Map>()
-              .map((s) => Map<String, dynamic>.from(s))
+              .map((s) {
+                final section = Map<String, dynamic>.from(s);
+                final tracks = _youtubeService.tracksFromMusicSections([section]);
+                return (
+                  title: section['title']?.toString() ?? 'Explore',
+                  tracks: tracks,
+                  albums: tracks.isEmpty ? _youtubeService.collections([section]) : <MusicAlbum>[],
+                );
+              })
               .toList();
           _isLoadingFeed = false;
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && _loadId == loadId) {
         setState(() {
           _feedError = e.toString();
           _isLoadingFeed = false;
@@ -167,15 +180,10 @@ class _HomeTabState extends State<HomeTab> {
       onRefresh: _loadHomepageData,
       color: VinandiTheme.gold,
       backgroundColor: VinandiTheme.darkBg,
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(
-          parent: BouncingScrollPhysics(),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
               // Header Row
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -210,7 +218,6 @@ class _HomeTabState extends State<HomeTab> {
                       GestureDetector(
                         onTap: widget.onPickLocalAudio,
                         child: GlassContainer(
-                          blur: 15,
                           opacity: 0.2,
                           padding: const EdgeInsets.all(12),
                           borderRadius: BorderRadius.circular(20),
@@ -225,7 +232,6 @@ class _HomeTabState extends State<HomeTab> {
                       GestureDetector(
                         onTap: widget.onNavigateToSearch,
                         child: GlassContainer(
-                          blur: 15,
                           opacity: 0.2,
                           padding: const EdgeInsets.all(12),
                           borderRadius: BorderRadius.circular(20),
@@ -365,20 +371,18 @@ class _HomeTabState extends State<HomeTab> {
                 Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(
-                    'Error loading feed: $_feedError',
+                    'Couldn’t refresh the feed. Pull down to try again.',
                     style: const TextStyle(color: Colors.redAccent),
                   ),
                 ),
 
               // Dynamic Home Feed Sections (from yt_music)
               ..._dynamicSections.map((section) {
-                final playableTracks = _youtubeService.tracksFromMusicSections([
-                  section,
-                ]);
-                final pages = _youtubeService.collections([section]);
+                final playableTracks = section.tracks;
+                final pages = section.albums;
                 if (playableTracks.isEmpty && pages.isNotEmpty) {
                   return _buildAlbumSection(
-                    title: section['title'] ?? 'Explore',
+                    title: section.title,
                     albums: pages,
                     isLoading: false,
                     error: null,
@@ -387,7 +391,7 @@ class _HomeTabState extends State<HomeTab> {
                 if (playableTracks.isEmpty) return const SizedBox.shrink();
 
                 return _buildTrackSection(
-                  title: section['title'] ?? 'Section',
+                  title: section.title,
                   tracks: playableTracks,
                   isLoading: false,
                   error: null,
@@ -413,7 +417,6 @@ class _HomeTabState extends State<HomeTab> {
                   return const SizedBox.shrink();
                 },
                 child: GlassContainer(
-                  blur: 15,
                   opacity: Theme.of(context).brightness == Brightness.dark
                       ? 0.12
                       : 0.06,
@@ -497,10 +500,7 @@ class _HomeTabState extends State<HomeTab> {
                 ),
               ),
 
-              const SizedBox(height: 24),
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }
@@ -538,7 +538,6 @@ class _HomeTabState extends State<HomeTab> {
           )
         else if (error != null)
           GlassContainer(
-            blur: 15,
             opacity: 0.08,
             padding: const EdgeInsets.all(24),
             borderRadius: BorderRadius.circular(20),
@@ -567,7 +566,6 @@ class _HomeTabState extends State<HomeTab> {
           )
         else if (tracks.isEmpty)
           GlassContainer(
-            blur: 15,
             opacity: 0.08,
             padding: const EdgeInsets.all(24),
             borderRadius: BorderRadius.circular(20),
@@ -599,7 +597,6 @@ class _HomeTabState extends State<HomeTab> {
                     onTap: () => widget.onPlayTrack(track),
                     onLongPress: () => showTrackContextMenu(context, track),
                     child: GlassContainer(
-                      blur: 15,
                       opacity: 0.1,
                       padding: const EdgeInsets.all(10),
                       borderRadius: BorderRadius.circular(22),
@@ -613,6 +610,7 @@ class _HomeTabState extends State<HomeTab> {
                                   borderRadius: BorderRadius.circular(14),
                                   child: Image.network(
                                     track.artUrl,
+                                    cacheWidth: 384,
                                     width: double.infinity,
                                     height: double.infinity,
                                     fit: BoxFit.cover,
@@ -628,31 +626,6 @@ class _HomeTabState extends State<HomeTab> {
                                         ),
                                       );
                                     },
-                                    loadingBuilder:
-                                        (context, child, loadingProgress) {
-                                          if (loadingProgress == null) {
-                                            return child;
-                                          }
-                                          return Container(
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurface
-                                                .withValues(alpha: 0.05),
-                                            child: const Center(
-                                              child: SizedBox(
-                                                width: 20,
-                                                height: 20,
-                                                child: CircularProgressIndicator(
-                                                  strokeWidth: 2,
-                                                  valueColor:
-                                                      AlwaysStoppedAnimation<
-                                                        Color
-                                                      >(VinandiTheme.gold),
-                                                ),
-                                              ),
-                                            ),
-                                          );
-                                        },
                                   ),
                                 ),
                                 Positioned(
@@ -740,7 +713,6 @@ class _HomeTabState extends State<HomeTab> {
           )
         else if (error != null)
           GlassContainer(
-            blur: 15,
             opacity: 0.08,
             padding: const EdgeInsets.all(24),
             borderRadius: BorderRadius.circular(20),
@@ -767,7 +739,6 @@ class _HomeTabState extends State<HomeTab> {
           )
         else if (albums.isEmpty)
           GlassContainer(
-            blur: 15,
             opacity: 0.08,
             padding: const EdgeInsets.all(24),
             borderRadius: BorderRadius.circular(20),
@@ -799,7 +770,6 @@ class _HomeTabState extends State<HomeTab> {
                     width: 135,
                     margin: const EdgeInsets.only(right: 16),
                     child: GlassContainer(
-                      blur: 15,
                       opacity: 0.1,
                       padding: const EdgeInsets.all(10),
                       borderRadius: BorderRadius.circular(22),
@@ -811,6 +781,7 @@ class _HomeTabState extends State<HomeTab> {
                               borderRadius: BorderRadius.circular(14),
                               child: Image.network(
                                 album.artUrl,
+                                cacheWidth: 384,
                                 width: double.infinity,
                                 height: double.infinity,
                                 fit: BoxFit.cover,
@@ -826,26 +797,6 @@ class _HomeTabState extends State<HomeTab> {
                                     ),
                                   );
                                 },
-                                loadingBuilder:
-                                    (context, child, loadingProgress) {
-                                      if (loadingProgress == null) return child;
-                                      return Container(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurface
-                                            .withValues(alpha: 0.05),
-                                        child: const Center(
-                                          child: SizedBox(
-                                            width: 20,
-                                            height: 20,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              color: VinandiTheme.gold,
-                                            ),
-                                          ),
-                                        ),
-                                      );
-                                    },
                               ),
                             ),
                           ),
@@ -889,7 +840,6 @@ class _HomeTabState extends State<HomeTab> {
       width: 135,
       margin: const EdgeInsets.only(right: 16),
       child: GlassContainer(
-        blur: 15,
         opacity: 0.06,
         padding: const EdgeInsets.all(10),
         borderRadius: BorderRadius.circular(22),
@@ -945,7 +895,6 @@ class _HomeTabState extends State<HomeTab> {
     return GestureDetector(
       onTap: onTap,
       child: GlassContainer(
-        blur: 15,
         opacity: 0.12,
         padding: const EdgeInsets.all(12),
         borderRadius: BorderRadius.circular(20),
@@ -1017,7 +966,6 @@ class _HomeTabState extends State<HomeTab> {
                   onTap: () => widget.onPlayTrack(track),
                   onLongPress: () => showTrackContextMenu(context, track),
                   child: GlassContainer(
-                    blur: 15,
                     opacity: isCurrent ? 0.22 : 0.12,
                     padding: const EdgeInsets.all(12),
                     borderRadius: BorderRadius.circular(24),
@@ -1029,6 +977,7 @@ class _HomeTabState extends State<HomeTab> {
                           borderRadius: BorderRadius.circular(16),
                           child: Image.network(
                             track.artUrl,
+                            cacheWidth: 720,
                             width: double.infinity,
                             height: double.infinity,
                             fit: BoxFit.cover,
@@ -1157,7 +1106,6 @@ class _HomeTabState extends State<HomeTab> {
                     }
                   },
                   child: GlassContainer(
-                    blur: 15,
                     opacity: 0.15,
                     padding: const EdgeInsets.all(8),
                     borderRadius: BorderRadius.circular(16),
@@ -1193,7 +1141,6 @@ class _HomeTabState extends State<HomeTab> {
                 onTap: () => widget.onPlayTrack(track),
                 onLongPress: () => showTrackContextMenu(context, track),
                 child: GlassContainer(
-                  blur: 15,
                   opacity: isCurrent ? 0.22 : 0.08,
                   padding: const EdgeInsets.all(8),
                   borderRadius: BorderRadius.circular(16),
@@ -1205,6 +1152,7 @@ class _HomeTabState extends State<HomeTab> {
                         borderRadius: BorderRadius.circular(10),
                         child: Image.network(
                           track.artUrl,
+                          cacheWidth: 144,
                           width: 48,
                           height: 48,
                           fit: BoxFit.cover,

@@ -43,7 +43,7 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         _failed(error);
       } finally {
         _isResolvingStream = false;
-        _sync();
+        _sync(sequenceChanged: true);
       }
     });
   }
@@ -63,20 +63,20 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   final cast = CastSession();
   bool get isPlaying => cast.active ? cast.playing : _player.playing;
-  Stream<PlayerState> get states => playbackState.map(
+  late final Stream<PlayerState> states = playbackState.map(
     (state) => PlayerState(
       state.playing,
       cast.active
           ? (cast.buffering ? ProcessingState.buffering : ProcessingState.ready)
           : _player.processingState,
     ),
-  );
+  ).distinct((a, b) => a.playing == b.playing && a.processingState == b.processingState);
   Stream<Duration> get positions =>
       Rx.combineLatest2<Duration, PlaybackState, Duration>(
         _player.positionStream,
         playbackState,
         (p, s) => cast.active ? cast.position : p,
-      );
+      ).distinct();
   Future<void> sendTo(String device) async {
     final item = mediaItem.value;
     if (item == null) return;
@@ -100,13 +100,29 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (resume) _start();
   }
 
+  bool _orderChanged(List<MediaItem> prior) {
+    final sequence = _player.sequence;
+    for (var i = 0; i < sequence.length; i++) {
+      if (!identical(sequence[i].tag, prior[i])) return true;
+    }
+    return false;
+  }
+
   String? _widgetState;
-  void _sync({bool replay = false}) {
-    final items = _items;
-    queue.add(items);
+  void _sync({bool replay = false, bool sequenceChanged = false}) {
+    final sequence = _player.sequence;
     final index = _player.currentIndex;
-    final item = index != null && index < items.length ? items[index] : null;
-    mediaItem.add(item);
+    final item = index != null && index < sequence.length
+        ? sequence[index].tag as MediaItem
+        : null;
+    // Playback state and Cast position updates rarely change the queue.
+    final prior = queue.value;
+    if (!identical(item, mediaItem.value) ||
+        prior.length != sequence.length ||
+        (sequenceChanged && _orderChanged(prior))) {
+      queue.add(_items);
+    }
+    if (!identical(item, mediaItem.value)) mediaItem.add(item);
     playbackState.add(_transformEvent(_player.playbackEvent));
     final id = item?.extras?['entry'] as int?;
     if (getIt.isRegistered<Listening>()) {
@@ -164,7 +180,7 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
     cast.addListener(_sync);
     _player.positionStream.listen(_tick);
-    _player.sequenceStateStream.listen((_) => _sync());
+    _player.sequenceStateStream.listen((_) => _sync(sequenceChanged: true));
     _player.positionDiscontinuityStream.listen((event) {
       if (event.reason == PositionDiscontinuityReason.autoAdvance &&
           event.previousEvent.currentIndex == event.event.currentIndex) {
@@ -518,7 +534,8 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     final removed = _items.skip(start).toList();
     if (removed.isEmpty) return;
     await _player.removeAudioSourceRange(start, _items.length);
-    _original.removeWhere((e) => removed.any((r) => identical(e, r)));
+    final ids = removed.map((item) => item.extras!['entry']).toSet();
+    _original.removeWhere((e) => ids.contains(e.extras!['entry']));
   });
 
   Future<void> move(int from, int to) => _edit(() async {
@@ -545,7 +562,10 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         if (enabled) {
           upcoming.shuffle();
         } else {
-          int rank(MediaItem e) => _original.indexWhere((i) => identical(i, e));
+          final ranks = {
+            for (final entry in _original.indexed) entry.$2.extras!['entry']: entry.$1,
+          };
+          int rank(MediaItem item) => ranks[item.extras!['entry']] ?? ranks.length;
           upcoming.sort((a, b) => rank(a).compareTo(rank(b)));
         }
         for (var i = 0; i < upcoming.length; i++) {

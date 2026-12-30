@@ -104,7 +104,6 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
           backgroundColor: Colors.transparent,
           contentPadding: EdgeInsets.zero,
           content: GlassContainer(
-            blur: 20,
             opacity: Theme.of(context).brightness == Brightness.dark
                 ? 0.2
                 : 0.1,
@@ -196,7 +195,6 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                     GestureDetector(
                       onTap: () => Navigator.pop(context),
                       child: GlassContainer(
-                        blur: 15,
                         opacity: 0.2,
                         padding: const EdgeInsets.all(12),
                         borderRadius: BorderRadius.circular(20),
@@ -416,7 +414,6 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
               return Container(
                 margin: const EdgeInsets.only(bottom: 12),
                 child: GlassContainer(
-                  blur: 15,
                   opacity: 0.08,
                   borderRadius: BorderRadius.circular(20),
                   padding: const EdgeInsets.all(12),

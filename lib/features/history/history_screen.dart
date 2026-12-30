@@ -51,7 +51,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
           backgroundColor: Colors.transparent,
           contentPadding: EdgeInsets.zero,
           content: GlassContainer(
-            blur: 20,
             opacity: Theme.of(context).brightness == Brightness.dark
                 ? 0.1
                 : 0.5,
@@ -156,7 +155,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
         elevation: 0,
         flexibleSpace: ClipRect(
           child: GlassContainer(
-            blur: 15,
             opacity: 0.3,
             borderRadius: BorderRadius.zero,
             child: Container(color: Colors.transparent),
@@ -215,7 +213,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       child: GestureDetector(
                         onTap: () => widget.onPlayTrack(track),
                         child: GlassContainer(
-                          blur: 15,
                           opacity: isActive ? 0.2 : 0.08,
                           borderRadius: BorderRadius.circular(20),
                           padding: const EdgeInsets.all(12),
@@ -226,6 +223,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                 borderRadius: BorderRadius.circular(12),
                                 child: Image.network(
                                   track.artUrl,
+                                  cacheWidth: 144,
                                   width: 48,
                                   height: 48,
                                   fit: BoxFit.cover,

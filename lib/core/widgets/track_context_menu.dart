@@ -29,7 +29,6 @@ void showTrackContextMenu(BuildContext context, MusicTrack track) {
           // Give it small horizontal padding to create a floating glass card look
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
           child: GlassContainer(
-            blur: 20,
             opacity: isDark ? 0.1 : 0.5,
             shadows: NeoShadow.getLiquidGlassShadow(context),
             padding: const EdgeInsets.all(24),
@@ -73,6 +72,7 @@ void showTrackContextMenu(BuildContext context, MusicTrack track) {
                         borderRadius: BorderRadius.circular(14),
                         child: Image.network(
                           track.artUrl,
+                          cacheWidth: 144,
                           width: 56,
                           height: 56,
                           fit: BoxFit.cover,
@@ -265,7 +265,6 @@ void _showAddToPlaylist(BuildContext context, MusicTrack track) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         child: GlassContainer(
-          blur: 20,
           opacity: isDark ? 0.1 : 0.5,
           shadows: NeoShadow.getLiquidGlassShadow(context),
           padding: const EdgeInsets.all(24),

@@ -47,7 +47,6 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
       backgroundColor: Colors.transparent,
       builder: (context) {
         return GlassContainer(
-          blur: 20,
           opacity: Theme.of(context).brightness == Brightness.dark
               ? 0.25
               : 0.15,
@@ -441,6 +440,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
           Positioned.fill(
             child: Image.network(
               widget.track.artUrl,
+              cacheWidth: 48,
               fit: BoxFit.cover,
               errorBuilder: (context, error, stackTrace) =>
                   Container(color: Colors.transparent),
@@ -448,7 +448,6 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
           ),
           Positioned.fill(
             child: GlassContainer(
-              blur: 50,
               opacity: 0.75,
               borderRadius: BorderRadius.zero,
               child: Container(color: Colors.black12),
@@ -470,7 +469,6 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                       GestureDetector(
                         onTap: () => Navigator.pop(context),
                         child: GlassContainer(
-                          blur: 15,
                           opacity: 0.2,
                           padding: const EdgeInsets.all(12),
                           borderRadius: BorderRadius.circular(20),
@@ -493,7 +491,6 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                       GestureDetector(
                         onTap: _options,
                         child: GlassContainer(
-                          blur: 15,
                           opacity: 0.2,
                           padding: const EdgeInsets.all(12),
                           borderRadius: BorderRadius.circular(20),
@@ -545,6 +542,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                               borderRadius: BorderRadius.circular(30),
                               child: Image.network(
                                 widget.track.artUrl,
+                                cacheWidth: 960,
                                 fit: BoxFit.cover,
                                 errorBuilder: (context, error, stackTrace) =>
                                     Container(
