@@ -264,6 +264,55 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
 
   final handler = getIt<AudioHandler>() as MyAudioHandler;
 
+  Future<void> _saveQueue(List<MediaItem> items) async {
+    final form = GlobalKey<FormState>();
+    var name = '';
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Save queue as playlist'),
+        content: Form(
+          key: form,
+          child: TextFormField(
+            autofocus: true,
+            maxLength: 60,
+            decoration: const InputDecoration(labelText: 'Playlist name'),
+            onChanged: (text) => name = text.trim(),
+            validator: (_) {
+              if (name.isEmpty) return 'Enter a name';
+              if (_playlistService.playlistsNotifier.value.containsKey(name)) {
+                return 'That playlist already exists';
+              }
+              return null;
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) Navigator.pop(dialog, true);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || save != true) return;
+    var message = 'Saved to $name';
+    try {
+      await _playlistService.saveQueue(name, items.map((e) => e.toMusicTrack()));
+    } catch (_) {
+      message = 'Could not save playlist';
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
   void _showQueueBottomSheet() {
     showModalBottomSheet(
       context: context,
@@ -278,7 +327,15 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
             child: Column(
               children: [
                 ListTile(
-                  title: const Text('Play queue'),
+                  leading: IconButton(
+                    tooltip: 'Save queue as playlist',
+                    onPressed: items.isEmpty ? null : () {
+                      Navigator.pop(context);
+                      _saveQueue(items);
+                    },
+                    icon: const Icon(Icons.playlist_add_rounded),
+                  ),
+                  title: Text('Queue (${items.length})'),
                   trailing: TextButton(
                     onPressed: handler.clearUpcoming,
                     child: const Text('Clear upcoming'),

@@ -235,6 +235,24 @@ class PlaylistService {
     debugPrint('🎵 Playlist "$trimmedName" created (Hive)');
   }
 
+  Future<void> saveQueue(String name, Iterable<MusicTrack> tracks) async {
+    final key = name.trim();
+    if (key.isEmpty || _playlistsBox.containsKey(key)) {
+      throw const FormatException('Choose a new playlist name');
+    }
+    final seen = <String>{};
+    final songs = [
+      for (final track in tracks)
+        if (seen.add(track.id)) track.toJson(),
+    ];
+    if (songs.isEmpty) throw const FormatException('Queue is empty');
+    await _playlistsBox.put(key, {
+      'title': key,
+      'createdAt': DateTime.now().millisecondsSinceEpoch,
+      'songs': songs,
+    });
+  }
+
   Future<void> deletePlaylist(String name) async {
     await _playlistsBox.delete(name);
     debugPrint('🎵 Playlist "$name" deleted (Hive)');

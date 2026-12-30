@@ -380,6 +380,11 @@ class MyAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     MusicTrack track,
     MediaItem mediaItemValue,
   ) async {
+    if (track.isYouTube) {
+      final path = await getIt<DownloadService>().localCopy(track);
+      // Preserve the queue entry and favorite identity even when offline.
+      if (path != null) return AudioSource.file(path, tag: mediaItemValue);
+    }
     return providerFor(track.provider).resolve(track, mediaItemValue);
   }
 

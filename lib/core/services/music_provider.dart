@@ -47,17 +47,12 @@ class LocalProvider implements MusicProvider {
   @override
   Future<List<MusicTrack>> search(String query) async {
     final library = getIt<PlaylistService>();
-    final tracks = [
-      ...?library.playlistsNotifier.value['Local Imports'],
+    return filterLocalTracks([
       ...await getIt<DownloadService>().getDownloadedTracks(),
-    ];
-    return tracks
-        .where(
-          (t) => '${t.title} ${t.artist} ${t.album ?? ''}'
-              .toLowerCase()
-              .contains(query.toLowerCase()),
-        )
-        .toList();
+      ...library.favoritesNotifier.value,
+      ...library.playlistsNotifier.value.values.expand((songs) => songs),
+      ...library.historyNotifier.value,
+    ], query);
   }
 
   @override
@@ -71,4 +66,16 @@ class LocalProvider implements MusicProvider {
       tag: item,
     );
   }
+}
+
+List<MusicTrack> filterLocalTracks(Iterable<MusicTrack> tracks, String query) {
+  final terms = query.trim().toLowerCase().split(RegExp(r'\s+'));
+  final seen = <String>{};
+  return tracks.where((track) {
+    if (track.provider != 'local' || !seen.add(track.url)) return false;
+    final fields = [
+      track.title, track.artist, track.album, track.genre, track.folder,
+    ].whereType<String>().join(' ').toLowerCase();
+    return terms.every(fields.contains);
+  }).toList();
 }

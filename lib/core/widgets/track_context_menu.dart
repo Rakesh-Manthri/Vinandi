@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'saavn_link.dart';
 import '../../features/search/catalog.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:audio_service/audio_service.dart';
@@ -134,6 +135,15 @@ void showTrackContextMenu(BuildContext context, MusicTrack track) {
                       );
                     },
                   ),
+                _buildContextTile(
+                  context,
+                  icon: Icons.open_in_new,
+                  title: 'Find on JioSaavn',
+                  onTap: () {
+                    Navigator.pop(context);
+                    openSaavn(parent, '${track.title} ${track.artist}');
+                  },
+                ),
                 if (track.artistId != null)
                   _buildContextTile(
                     context,
