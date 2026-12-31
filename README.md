@@ -125,7 +125,9 @@ For production, supply the four environment variables below or create the ignore
 
 ### Publishing Android releases
 
-Set the repository Actions secrets `VINANDI_KEYSTORE_BASE64` (the entire keystore encoded as Base64), `VINANDI_STORE_PASSWORD`, `VINANDI_KEY_ALIAS` and `VINANDI_KEY_PASSWORD`. Keep the key backed up outside the repository.
+On a trusted computer with Python 3, JDK 17 and GitHub CLI, sign in with `gh auth login` as a repository administrator. Run `python3 tool/setup_signing.py` to check a keystore, configure signing and start a release. Enter `NEW` only for a first release without an existing signing key. The helper saves new keys in `~/.vinandi/release.p12`. Back up the file and password before confirming publication. Never commit or paste them into chat.
+
+For manual setup, set the repository Actions secrets `VINANDI_KEYSTORE_BASE64` (the entire keystore encoded as Base64), `VINANDI_STORE_PASSWORD`, `VINANDI_KEY_ALIAS` and `VINANDI_KEY_PASSWORD`. Keep the key backed up outside the repository.
 
 - Increase both parts of `version` in pubspec.yaml, for example from `1.2.0+3` to `1.2.1+4`. Pushing the change to main runs the checks, signs and verifies four APKs and publishes a GitHub Release with a matching tag, generated notes and SHA-256 checksums.
 - To publish an existing version, push its matching tag (e.g. `v1.2.0`) or run **Actions → Android → Run workflow** on main with **Publish** selected. Existing releases are preserved.

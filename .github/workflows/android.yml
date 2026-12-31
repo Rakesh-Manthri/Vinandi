@@ -123,10 +123,15 @@ jobs:
           VINANDI_KEY_PASSWORD: ${{ secrets.VINANDI_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          : "${KEY:?Missing VINANDI_KEYSTORE_BASE64}"
-          : "${VINANDI_STORE_PASSWORD:?Missing VINANDI_STORE_PASSWORD}"
-          : "${VINANDI_KEY_ALIAS:?Missing VINANDI_KEY_ALIAS}"
-          : "${VINANDI_KEY_PASSWORD:?Missing VINANDI_KEY_PASSWORD}"
+          missing=()
+          [[ -n "$KEY" ]] || missing+=(VINANDI_KEYSTORE_BASE64)
+          for name in VINANDI_STORE_PASSWORD VINANDI_KEY_ALIAS VINANDI_KEY_PASSWORD; do
+            [[ -n "${!name}" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} )); then
+            echo "::error::Missing Actions secrets: ${missing[*]}. Run python3 tool/setup_signing.py on the maintainer's computer."
+            exit 1
+          fi
           umask 077
           trap 'rm -f "$VINANDI_KEYSTORE"' EXIT
           printf '%s' "$KEY" | base64 -d > "$VINANDI_KEYSTORE"
