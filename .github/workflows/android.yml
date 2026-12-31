@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+  release:
+    types: [published, created]
   workflow_dispatch:
     inputs:
       publish:
@@ -19,9 +21,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.version.outputs.tag }}
+      sha: ${{ steps.version.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event_name == 'release' && github.event.release.draft && (github.event.release.target_commitish || github.sha) || '' }}
           fetch-depth: 0
           persist-credentials: false
       - name: Check packaging script
@@ -32,6 +36,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           PUBLISH: ${{ inputs.publish }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
           version=$(awk '/^version:/ {print $2}' pubspec.yaml)
@@ -40,6 +45,8 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             [[ "$PUBLISH" == true ]] || exit 0
             [[ "$GITHUB_REF" == refs/heads/main ]]
+          elif [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            [[ "$RELEASE_TAG" == "$tag" ]] || { echo "::error::Release tag $RELEASE_TAG does not match pubspec.yaml version ($tag)"; exit 1; }
           elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
             [[ "$GITHUB_REF_NAME" == "$tag" ]] || { echo "::error::Expected $tag"; exit 1; }
           else
@@ -56,6 +63,7 @@ jobs:
           PY
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '17'}
       - uses: subosito/flutter-action@v2
@@ -78,30 +86,56 @@ jobs:
   release:
     needs: verify
     if: needs.verify.outputs.tag != '' && github.event_name != 'pull_request'
-    concurrency: release-${{ needs.verify.outputs.tag }}
+    concurrency:
+      group: release-${{ needs.verify.outputs.tag }}
+      cancel-in-progress: false
     permissions:
       contents: write
     runs-on: ubuntu-latest
     env:
       TAG: ${{ needs.verify.outputs.tag }}
+      TARGET_SHA: ${{ needs.verify.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.verify.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Guard existing tags and published assets
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ github.event.release.id }}
         run: |
           set -euo pipefail
-          if git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null &&
-             gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release already exists for $TAG"
-            exit 0
-          fi
           if git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null; then
-            [[ "$(git rev-list -1 "refs/tags/$TAG")" == "$(git rev-parse HEAD)" ]] || exit 1
+            [[ "$(git rev-list -1 "refs/tags/$TAG")" == "$(git rev-parse HEAD)" ]] || {
+              echo "::error::Tag $TAG points to a different commit than $TARGET_SHA"
+              exit 1
+            }
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            release_json=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID")
+          else
+            release_json=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+              --jq '.[] | {id, tag_name, draft, assets: [.assets[] | {name}]}' |
+              jq -s --arg tag "$TAG" 'map(select(.tag_name == $tag)) | sort_by(.draft) | first // empty')
+          fi
+          if [[ -n "$release_json" ]]; then
+            existing_id=$(jq -r '.id' <<< "$release_json")
+            missing_assets=$(jq -r '
+              ["Vinandi-universal.apk", "Vinandi-arm64-v8a.apk", "Vinandi-armeabi-v7a.apk", "Vinandi-x86_64.apk", "SHA256SUMS"] -
+              ([.assets[].name]) | .[]
+            ' <<< "$release_json")
+            if [[ -z "$missing_assets" ]]; then
+              echo "Release already exists for $TAG with all expected assets"
+              exit 0
+            fi
+            echo "Release $TAG is missing assets: $(tr '\n' ' ' <<< "$missing_assets")"
+            echo 'mode=upload' >> "$GITHUB_OUTPUT"
+            echo "release_id=$existing_id" >> "$GITHUB_OUTPUT"
+          else
+            echo 'mode=create' >> "$GITHUB_OUTPUT"
           fi
           echo 'build=true' >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
@@ -141,7 +175,32 @@ jobs:
         if: steps.check.outputs.build == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          MODE: ${{ steps.check.outputs.mode }}
+          RELEASE_ID: ${{ steps.check.outputs.release_id }}
         run: |
-          gh release create "$TAG" dist/Vinandi-*.apk dist/SHA256SUMS \
-            --target "$GITHUB_SHA" --title "Vinandi $TAG" --generate-notes \
-            --notes "Choose Vinandi-universal.apk for any supported Android phone, or Vinandi-arm64-v8a.apk for most recent phones. Use SHA256SUMS to check downloads."
+          set -euo pipefail
+          if [[ "$MODE" == create ]]; then
+            gh release create "$TAG" dist/Vinandi-*.apk dist/SHA256SUMS \
+              --target "$TARGET_SHA" --title "Vinandi $TAG" --generate-notes \
+              --notes "Choose Vinandi-universal.apk for any supported Android phone, or Vinandi-arm64-v8a.apk for most recent phones. Use SHA256SUMS to check downloads."
+          else
+            existing_assets=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" \
+              --jq '.[] | {id, name}' | jq -s '.')
+            for file in dist/Vinandi-*.apk dist/SHA256SUMS; do
+              name=$(basename "$file")
+              asset_id=$(jq -r --arg name "$name" 'map(select(.name == $name)) | first.id // empty' <<< "$existing_assets")
+              if [[ -n "$asset_id" ]]; then
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
+              fi
+              if [[ "$name" == *.apk ]]; then
+                content_type='application/vnd.android.package-archive'
+              else
+                content_type='text/plain; charset=utf-8'
+              fi
+              gh api -X POST \
+                -H "Content-Type: $content_type" \
+                --input "$file" \
+                "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$name" \
+                --jq '.name'
+            done
+          fi
